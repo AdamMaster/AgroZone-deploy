@@ -1724,7 +1724,10 @@ model Notification {
 
   createdAt DateTime @default(now()) @map("created_at")
 
+  // Счётчик непрочитанных (колокольчик).
   @@index([userId, isRead])
+  // Список уведомлений пользователя, новые сверху (NotificationsService.findMyNotifications).
+  @@index([userId, createdAt(sort: Desc)])
   @@map("notifications")
 }
 

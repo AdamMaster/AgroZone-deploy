@@ -8,8 +8,10 @@ import { PushService } from '@/push/push.service'
 import { truncatePushBody } from '@/push/utils/truncate-push-body.util'
 
 import {
-  NOTIFICATION_PUSH_BODY_MAX_LENGTH,
   NOTIFICATIONS_PUSH_LINK,
+  NOTIFICATIONS_READ_RETENTION_DAYS,
+  NOTIFICATIONS_UNREAD_RETENTION_DAYS,
+  NOTIFICATION_PUSH_BODY_MAX_LENGTH,
   PUSH_NOTIFICATION_TYPES
 } from './constants/notifications.constants'
 import { FindNotificationsQueryDto } from './dto/find-notifications-query.dto'
@@ -21,6 +23,8 @@ interface NewNotification {
   message: string
   link: string
 }
+
+const MS_PER_DAY = 24 * 60 * 60 * 1000
 
 @Injectable()
 export class NotificationsService {
@@ -113,6 +117,23 @@ export class NotificationsService {
   // пользователем). Дублируем письмом (см. обсуждение — фаза 2): in-app
   // уведомление доходит только если продавец сам зайдёт на сайт, письмо —
   // независимо от этого.
+  // Удаляет устаревшие уведомления (сроки — NOTIFICATIONS_*_RETENTION_DAYS):
+  // прочитанные старше 90 дней и любые старше 180. Возвращает, сколько удалено.
+  async purgeExpired(now = new Date()): Promise<number> {
+    const daysAgo = (days: number) => new Date(now.getTime() - days * MS_PER_DAY)
+
+    const { count } = await this.prisma.notification.deleteMany({
+      where: {
+        OR: [
+          { isRead: true, createdAt: { lt: daysAgo(NOTIFICATIONS_READ_RETENTION_DAYS) } },
+          { createdAt: { lt: daysAgo(NOTIFICATIONS_UNREAD_RETENTION_DAYS) } }
+        ]
+      }
+    })
+
+    return count
+  }
+
   async notifyAdRejected(userId: string, adId: string, adTitle: string, reason: string | null) {
     const notification = await this.create({
       userId,

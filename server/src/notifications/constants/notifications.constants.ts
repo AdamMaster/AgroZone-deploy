@@ -23,3 +23,12 @@ export const NOTIFICATIONS_PUSH_LINK = 'agrozone://profile/notifications'
 
 // Текст события длиннее превью сообщения: в нём может быть причина отказа.
 export const NOTIFICATION_PUSH_BODY_MAX_LENGTH = 240
+
+// Сколько хранить уведомления (см. NotificationsRetentionWorker). Прочитанное
+// через 3 месяца уже не нужно: событие давно в прошлом, объявление могли
+// удалить. Непрочитанное держим дольше — пользователь мог долго не заходить,
+// но полгода спустя и оно потеряло смысл. Без очистки таблица росла бы
+// бесконечно: каждое событие (публикация, отклонение, отзывы, предупреждения
+// о черновиках) оставалось навсегда.
+export const NOTIFICATIONS_READ_RETENTION_DAYS = 90
+export const NOTIFICATIONS_UNREAD_RETENTION_DAYS = 180

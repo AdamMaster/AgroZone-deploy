@@ -8,6 +8,7 @@ import { UserModule } from '@/user/user.module'
 
 import { NotificationsController } from './notifications.controller'
 import { NotificationsService } from './notifications.service'
+import { NotificationsRetentionWorker } from './workers/notifications-retention.worker'
 
 @Module({
   // AuthGuard (используется в NotificationsController) сам зависит от
@@ -18,7 +19,7 @@ import { NotificationsService } from './notifications.service'
   // чтобы события приходили ещё и push-уведомлением.
   imports: [UserModule, AuthModule, MailModule, PushModule],
   controllers: [NotificationsController],
-  providers: [NotificationsService, PrismaService],
+  providers: [NotificationsService, PrismaService, NotificationsRetentionWorker],
   // Экспортируем сервис — AdsModule подключает его, чтобы вызвать
   // notifyAdRejected() прямо из AdsService.reject() (см. AdsModule).
   exports: [NotificationsService]

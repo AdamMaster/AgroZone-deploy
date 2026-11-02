@@ -12,7 +12,8 @@ describe('NotificationsService', () => {
     prisma = {
       notification: {
         create: jest.fn().mockImplementation(async ({ data }) => ({ id: 'n-1', ...data })),
-        findFirst: jest.fn().mockResolvedValue(null)
+        findFirst: jest.fn().mockResolvedValue(null),
+        deleteMany: jest.fn().mockResolvedValue({ count: 3 })
       },
       user: { findUnique: jest.fn().mockResolvedValue({ email: 'seller@example.com' }) }
     }
@@ -22,6 +23,21 @@ describe('NotificationsService', () => {
     }
     pushService = { sendToUser: jest.fn().mockResolvedValue(undefined) }
     service = new NotificationsService(prisma, mailService as any, pushService as any)
+  })
+
+  describe('purgeExpired (очистка устаревших)', () => {
+    it('удаляет прочитанные старше 90 дней и любые старше 180, возвращает число удалённых', async () => {
+      const now = new Date('2026-11-02T04:00:00.000Z')
+      const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000)
+
+      await expect(service.purgeExpired(now)).resolves.toBe(3)
+
+      expect(prisma.notification.deleteMany).toHaveBeenCalledWith({
+        where: {
+          OR: [{ isRead: true, createdAt: { lt: daysAgo(90) } }, { createdAt: { lt: daysAgo(180) } }]
+        }
+      })
+    })
   })
 
   describe('push о событиях', () => {
