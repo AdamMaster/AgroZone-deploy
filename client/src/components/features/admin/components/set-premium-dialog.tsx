@@ -94,7 +94,7 @@ export const SetPremiumDialog = ({ userId, premiumUntil, className }: SetPremium
               <Button
                 key={days}
                 type='button'
-                variant='ghost'
+                variant='mist'
                 size='sm'
                 className={cn('flex-1')}
                 onClick={() => applyPreset(days)}
