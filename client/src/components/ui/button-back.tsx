@@ -1,4 +1,7 @@
+'use client'
+
 import { ArrowLeft } from 'lucide-react'
+import { usePathname } from 'next/navigation'
 
 import { cn } from '@/lib/utils'
 
@@ -12,12 +15,16 @@ interface ButtonBack {
 }
 
 export const ButtonBack = ({ className, onClick, ariaLabel = 'Назад' }: ButtonBack) => {
+  const pathname = usePathname()
+  const isAdminPage = pathname.startsWith('/admin')
+
   return (
     <button
       type='button'
       aria-label={ariaLabel}
       className={cn(
         'flex size-13 items-center justify-center bg-white sm:rounded-full sm:shadow-[0_2px_15px_rgba(0,0,0,0.08)] dark:bg-neutral-800',
+        isAdminPage && 'bg-mist-700! hover:bg-mist-600!',
         className
       )}
       onClick={onClick}

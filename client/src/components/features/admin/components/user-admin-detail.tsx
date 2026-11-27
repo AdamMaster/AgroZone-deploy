@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
+import { AdPhoto } from '@/components/features/ads/components/ad-photo'
 import { UserAvatar } from '@/components/features/user/components'
 import { Button, ButtonBack } from '@/components/ui'
 
@@ -24,7 +25,6 @@ import { SetPasswordDialog } from './set-password-dialog'
 import { SetPremiumDialog } from './set-premium-dialog'
 import { UserBadges } from './user-badges'
 import { UserSecurityEvents } from './user-security-events'
-import { AdPhoto } from '@/components/features/ads/components/ad-photo'
 
 interface UserAdminDetailProps {
   id: string
@@ -42,7 +42,7 @@ export const UserAdminDetail = ({ id }: UserAdminDetailProps) => {
   if (isError || !user) {
     return (
       <div className='py-6 text-mist-50'>
-        <ButtonBack className='mb-4 bg-mist-700 hover:bg-mist-600' onClick={() => router.push('/admin/users')} />
+        <ButtonBack className='mb-4' onClick={() => router.push('/admin/users')} />
         <p className='text-sm'>Пользователь не найден.</p>
       </div>
     )
@@ -143,7 +143,9 @@ export const UserAdminDetail = ({ id }: UserAdminDetailProps) => {
           <div key={ad.id} className='flex items-center gap-3 rounded-md bg-mist-700/30 p-3 hover:bg-mist-700/40'>
             <Link href={`/ads/${ad.id}`} target='_blank' className='flex min-w-0 flex-1 items-center gap-3'>
               <div className='relative size-14 shrink-0 overflow-hidden rounded-sm bg-mist-700'>
-                {ad.images[0] && <AdPhoto src={ad.images[0]} alt={ad.title} fill className='object-cover' sizes='56px' />}
+                {ad.images[0] && (
+                  <AdPhoto src={ad.images[0]} alt={ad.title} fill className='object-cover' sizes='56px' />
+                )}
               </div>
 
               <div className='min-w-0 flex-1'>
