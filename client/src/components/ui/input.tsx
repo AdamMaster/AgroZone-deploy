@@ -1,3 +1,5 @@
+'use client'
+
 import { Input as InputPrimitive } from '@base-ui/react/input'
 import { usePathname } from 'next/navigation'
 import * as React from 'react'
