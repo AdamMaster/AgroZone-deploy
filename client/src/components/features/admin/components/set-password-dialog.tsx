@@ -107,7 +107,7 @@ export const SetPasswordDialog = ({ userId, className }: SetPasswordDialogProps)
                       <Button
                         type='button'
                         size='sm'
-                        variant='ghost'
+                        variant='mist'
                         className='w-fit'
                         onClick={() => handleCopy(field.value)}
                       >
@@ -116,7 +116,7 @@ export const SetPasswordDialog = ({ userId, className }: SetPasswordDialogProps)
                       <Button
                         type='button'
                         size='sm'
-                        variant='ghost'
+                        variant='mist'
                         className='w-fit'
                         onClick={() => form.setValue('newPassword', generatePassword(), { shouldValidate: true })}
                       >
