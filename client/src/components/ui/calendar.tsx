@@ -1,6 +1,7 @@
 'use client'
 
 import { ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon } from 'lucide-react'
+import { usePathname } from 'next/navigation'
 import * as React from 'react'
 import { type DayButton, DayPicker, type Locale, getDefaultClassNames } from 'react-day-picker'
 
@@ -148,9 +149,12 @@ function CalendarDayButton({
     if (modifiers.focused) ref.current?.focus()
   }, [modifiers.focused])
 
+  const pathname = usePathname()
+  const isAdminPage = pathname.startsWith('/admin')
+
   return (
     <Button
-      variant='ghost'
+      variant={!isAdminPage ? 'ghost' : 'mist'}
       size='icon'
       data-day={day.date.toLocaleDateString(locale?.code)}
       data-selected-single={
