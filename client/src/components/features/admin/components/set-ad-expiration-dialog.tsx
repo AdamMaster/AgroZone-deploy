@@ -18,6 +18,7 @@ import { toDateInputValue } from '@/shared/utils'
 import { cn } from '@/lib/utils'
 
 import { useSetAdExpirationByAdmin } from '../../ads/hooks'
+import { fieldClassName } from '../constants/admin-ui.constants'
 
 const PRESET_DAYS = [7, 30, 90]
 
@@ -83,18 +84,14 @@ export const SetAdExpirationDialog = ({ adId, userId, expiresAt, className }: Se
         </DialogHeader>
 
         <div className='mb-4 flex flex-col gap-2'>
-          <DatePicker
-            value={date}
-            onChange={setDate}
-            className='rounded-sm border-none bg-gray-100 hover:bg-gray-200'
-          />
+          <DatePicker value={date} onChange={setDate} className={fieldClassName} />
 
           <div className='flex gap-1'>
             {PRESET_DAYS.map(days => (
               <Button
                 key={days}
                 type='button'
-                variant='ghost'
+                variant='mist'
                 size='sm'
                 className={cn('flex-1')}
                 onClick={() => applyPreset(days)}
