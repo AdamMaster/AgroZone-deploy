@@ -50,6 +50,7 @@ function Calendar({
         button_previous: cn(
           buttonVariants({ variant: buttonVariant }),
           'size-(--cell-size) p-0 select-none aria-disabled:opacity-50',
+          isAdminPage && 'bg-mist-700  hover:bg-mist-600',
           defaultClassNames.button_previous
         ),
         button_next: cn(
@@ -60,7 +61,6 @@ function Calendar({
         ),
         month_caption: cn(
           'flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)',
-          isAdminPage && 'bg-mist-700  hover:bg-mist-600',
           defaultClassNames.month_caption
         ),
         dropdowns: cn(
