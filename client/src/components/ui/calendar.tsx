@@ -24,6 +24,9 @@ function Calendar({
 }) {
   const defaultClassNames = getDefaultClassNames()
 
+  const pathname = usePathname()
+  const isAdminPage = pathname.startsWith('/admin')
+
   return (
     <DayPicker
       showOutsideDays={showOutsideDays}
@@ -52,10 +55,12 @@ function Calendar({
         button_next: cn(
           buttonVariants({ variant: buttonVariant }),
           'size-(--cell-size) p-0 select-none aria-disabled:opacity-50',
+          isAdminPage && 'bg-mist-700  hover:bg-mist-600',
           defaultClassNames.button_next
         ),
         month_caption: cn(
           'flex h-(--cell-size) w-full items-center justify-center px-(--cell-size)',
+          isAdminPage && 'bg-mist-700  hover:bg-mist-600',
           defaultClassNames.month_caption
         ),
         dropdowns: cn(
