@@ -87,11 +87,7 @@ export const SetPremiumDialog = ({ userId, premiumUntil, className }: SetPremium
         </DialogHeader>
 
         <div className='mb-4 flex flex-col gap-2'>
-          <DatePicker
-            value={date}
-            onChange={setDate}
-            className='rounded-sm border-none bg-gray-100 hover:bg-gray-200'
-          />
+          <DatePicker value={date} onChange={setDate} className='rounded-sm border-none' />
 
           <div className='flex gap-1'>
             {PRESET_DAYS.map(days => (
