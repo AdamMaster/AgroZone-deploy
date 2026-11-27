@@ -74,7 +74,7 @@ export const SetAdExpirationDialog = ({ adId, userId, expiresAt, className }: Se
         Срок
       </DialogTrigger>
 
-      <DialogContent className='max-w-100 bg-mist-800! dark:bg-mist-800!'>
+      <DialogContent className='max-w-100'>
         <DialogHeader>
           <Heading level={3}>Срок жизни объявления</Heading>
           <DialogDescription>
