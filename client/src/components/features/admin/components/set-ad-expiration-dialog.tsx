@@ -76,7 +76,9 @@ export const SetAdExpirationDialog = ({ adId, userId, expiresAt, className }: Se
 
       <DialogContent className='max-w-100'>
         <DialogHeader>
-          <Heading level={3}>Срок жизни объявления</Heading>
+          <Heading level={3} className='text-white'>
+            Срок жизни объявления
+          </Heading>
           <DialogDescription>
             Если объявление сейчас опубликовано и вы поставите дату в прошлом, оно сразу снимется с публикации.
             Продление даты у уже истёкшего объявления не вернёт его в эфир — оно должно заново пройти модерацию.
