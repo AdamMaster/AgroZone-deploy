@@ -17,6 +17,7 @@ import { toDateInputValue } from '@/shared/utils'
 
 import { cn } from '@/lib/utils'
 
+import { fieldClassName } from '../constants/admin-ui.constants'
 import { useSetPremiumByAdmin } from '../hooks'
 
 const PRESET_DAYS = [7, 30, 90]
@@ -87,7 +88,7 @@ export const SetPremiumDialog = ({ userId, premiumUntil, className }: SetPremium
         </DialogHeader>
 
         <div className='mb-4 flex flex-col gap-2'>
-          <DatePicker value={date} onChange={setDate} className='rounded-sm border-none' />
+          <DatePicker value={date} onChange={setDate} className={fieldClassName} />
 
           <div className='flex gap-1'>
             {PRESET_DAYS.map(days => (

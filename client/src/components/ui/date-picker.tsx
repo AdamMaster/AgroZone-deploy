@@ -2,6 +2,7 @@
 
 import { ru } from 'date-fns/locale'
 import { CalendarIcon } from 'lucide-react'
+import { usePathname } from 'next/navigation'
 import { useState } from 'react'
 
 import { Button, Calendar, Popover, PopoverContent, PopoverTrigger } from '@/components/ui'
@@ -33,6 +34,8 @@ export const DatePicker = ({
   const [open, setOpen] = useState(false)
 
   const selected = value ? new Date(`${value}T00:00:00`) : undefined
+  const pathname = usePathname()
+  const isAdminPage = pathname.startsWith('/admin')
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -44,6 +47,8 @@ export const DatePicker = ({
             className={cn(
               'w-full justify-start gap-2 bg-gray-100 text-left font-normal text-inherit',
               !selected && 'text-gray-500',
+              isAdminPage &&
+                'rounded-md! border-mist-700! bg-mist-900! text-white placeholder:text-mist-500! focus-visible:border-mist-600!',
               className
             )}
           />
