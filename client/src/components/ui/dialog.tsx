@@ -68,7 +68,7 @@ function DialogContent({
             render={
               <Button
                 variant='ghost'
-                className={cn('absolute top-2 right-2', isAdminPage && 'bg-mist-700 hover:bg-mist-600!')}
+                className={cn('absolute top-2 right-2', isAdminPage && 'bg-mist-700 text-white hover:bg-mist-600!')}
                 size='icon-sm'
               />
             }

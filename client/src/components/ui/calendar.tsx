@@ -50,13 +50,13 @@ function Calendar({
         button_previous: cn(
           buttonVariants({ variant: buttonVariant }),
           'size-(--cell-size) p-0 select-none aria-disabled:opacity-50',
-          isAdminPage && 'bg-mist-700  hover:bg-mist-600!',
+          isAdminPage && 'bg-mist-700!  hover:bg-mist-600! text-white',
           defaultClassNames.button_previous
         ),
         button_next: cn(
           buttonVariants({ variant: buttonVariant }),
           'size-(--cell-size) p-0 select-none aria-disabled:opacity-50',
-          isAdminPage && 'bg-mist-700  hover:bg-mist-600!',
+          isAdminPage && 'bg-mist-700  hover:bg-mist-600! text-white',
           defaultClassNames.button_next
         ),
         month_caption: cn(
