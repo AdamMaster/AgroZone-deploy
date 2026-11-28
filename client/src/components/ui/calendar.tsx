@@ -34,6 +34,7 @@ function Calendar({
         'group/calendar bg-background p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent',
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
         String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
+        isAdminPage && 'bg-mist-800',
         className
       )}
       captionLayout={captionLayout}
@@ -50,13 +51,13 @@ function Calendar({
         button_previous: cn(
           buttonVariants({ variant: buttonVariant }),
           'size-(--cell-size) p-0 select-none aria-disabled:opacity-50',
-          isAdminPage && 'bg-mist-700!  hover:bg-mist-600! text-white',
+          isAdminPage && 'bg-mist-700!  hover:bg-mist-600! text-white!',
           defaultClassNames.button_previous
         ),
         button_next: cn(
           buttonVariants({ variant: buttonVariant }),
           'size-(--cell-size) p-0 select-none aria-disabled:opacity-50',
-          isAdminPage && 'bg-mist-700  hover:bg-mist-600! text-white',
+          isAdminPage && 'bg-mist-700  hover:bg-mist-600! text-white!',
           defaultClassNames.button_next
         ),
         month_caption: cn(
