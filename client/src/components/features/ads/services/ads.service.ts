@@ -219,6 +219,10 @@ class AdsService {
   async getCounters(id: string): Promise<IAdCounters> {
     return api.get<IAdCounters>(`${this.URL}/my/${id}/counters`)
   }
+
+  async getMyAdsStatusCounts(): Promise<Record<string, number>> {
+    return api.get<Record<string, number>>(`${this.URL}/my/status-counts`)
+  }
 }
 
 export const adsService = new AdsService()

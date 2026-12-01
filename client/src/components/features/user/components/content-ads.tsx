@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 
 import { AdShortCard, AdShortCardSkeleton } from '../../ads/components'
 import { useMyAds } from '../../ads/hooks'
+import { useMyAdsStatusCounts } from '../../ads/hooks/use-my-ads-status-counts'
 
 // Прячем плавающую кнопку "Разместить объявление" (см. ниже) при скролле
 // вниз и возвращаем при скролле вверх — то же поведение, что у Авито,
@@ -63,6 +64,7 @@ const useFabVisibleOnScroll = () => {
 
 export const ContentAds = () => {
   const { ads, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useMyAds()
+  const { counts } = useMyAdsStatusCounts()
   const isFabVisible = useFabVisibleOnScroll()
 
   if (isLoading)
@@ -92,13 +94,18 @@ export const ContentAds = () => {
   const suspendedAds = ads.filter(ad => ad.status === 'SUSPENDED')
 
   const tabs = [
-    { value: 'published', label: 'Опубликованные', ads: publishedAds },
-    { value: 'archived', label: 'Архив', ads: archivedAds },
-    { value: 'draft', label: 'Черновики', ads: draftAds },
-    { value: 'rejected', label: 'Отклонённые', ads: rejectedAds },
-    { value: 'expires', label: 'Завершенные', ads: expiresAt },
-    { value: 'suspended', label: 'Приостановленные', ads: suspendedAds }
-  ].filter(tab => tab.ads.length > 0)
+    {
+      value: 'published',
+      label: 'Опубликованные',
+      ads: publishedAds,
+      count: (counts.PUBLISHED ?? 0) + (counts.PENDING ?? 0)
+    },
+    { value: 'archived', label: 'Архив', ads: archivedAds, count: counts.ARCHIVED ?? 0 },
+    { value: 'draft', label: 'Черновики', ads: draftAds, count: counts.DRAFT ?? 0 },
+    { value: 'rejected', label: 'Отклонённые', ads: rejectedAds, count: counts.REJECTED ?? 0 },
+    { value: 'expires', label: 'Завершенные', ads: expiresAt, count: counts.EXPIRED ?? 0 },
+    { value: 'suspended', label: 'Приостановленные', ads: suspendedAds, count: counts.SUSPENDED ?? 0 }
+  ].filter(tab => tab.count > 0)
 
   if (!ads?.length) {
     return (
@@ -137,7 +144,7 @@ export const ContentAds = () => {
             {tabs.map(tab => (
               <TabsTrigger key={tab.value} value={tab.value} className='p-0'>
                 {tab.label}
-                <ItemsCount count={tab.ads.length} />
+                <ItemsCount count={tab.count} />
               </TabsTrigger>
             ))}
           </TabsList>
