@@ -62,7 +62,7 @@ const useFabVisibleOnScroll = () => {
 }
 
 export const ContentAds = () => {
-  const { ads, isLoading } = useMyAds()
+  const { ads, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useMyAds()
   const isFabVisible = useFabVisibleOnScroll()
 
   if (isLoading)
@@ -151,6 +151,13 @@ export const ContentAds = () => {
           </TabsContent>
         ))}
       </Tabs>
+      {hasNextPage && (
+        <div className='mt-8 flex justify-center'>
+          <Button variant='outline' onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
+            {isFetchingNextPage ? 'Загрузка...' : 'Показать ещё'}
+          </Button>
+        </div>
+      )}
       <Link
         href='/ads/create'
         className={cn(

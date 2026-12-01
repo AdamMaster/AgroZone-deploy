@@ -88,8 +88,11 @@ class AdsService {
     return response
   }
 
-  async findMyAds(): Promise<IAd[]> {
-    const response = await api.get<IAd[]>(`${this.URL}/my`)
+  async findMyAds(page = 1, limit = 20): Promise<IAd[]> {
+    const response = await api.get<IAd[]>(`${this.URL}/my`, {
+      params: { page, limit }
+    })
+
     return response
   }
 
