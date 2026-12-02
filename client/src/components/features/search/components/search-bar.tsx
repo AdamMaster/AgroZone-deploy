@@ -151,7 +151,7 @@ export const SearchBar = ({ className }: SearchBarProps) => {
             type='button'
             aria-label='Открыть фильтр'
             onClick={() => onClickFilter()}
-            className='flex h-10 shrink-0 items-center justify-center bg-transparent px-2.5 md:hidden'
+            className='flex h-10 shrink-0 items-center justify-center rounded-[10px] bg-transparent px-2.5 md:hidden'
           >
             <SlidersHorizontal className='size-5 text-gray-500' />
           </Button>
