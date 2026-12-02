@@ -85,6 +85,7 @@ export const UsersSearch = () => {
         <div className='mt-4 flex justify-center'>
           <Button
             type='button'
+            variant='mist'
             size='sm'
             className={cn(ADMIN_BUTTON_CLASS)}
             disabled={isFetchingNextPage}
