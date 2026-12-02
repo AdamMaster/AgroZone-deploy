@@ -105,7 +105,7 @@ export const SearchBar = ({ className }: SearchBarProps) => {
     <div className={cn(className, 'flex items-center')}>
       <form
         className={cn(
-          'md:bg-primary relative z-100 flex w-full items-center rounded-lg bg-gray-100 p-[2px]',
+          'bg-primary relative z-100 flex w-full items-center rounded-lg p-[2px]',
           isFocus && 'bg-white dark:bg-neutral-700'
         )}
         onSubmit={handleSearch}
@@ -117,7 +117,10 @@ export const SearchBar = ({ className }: SearchBarProps) => {
             aria-label='Поиск по объявлениям'
             onChange={e => handleInputChange(e.target.value)}
             onClick={() => onClickInput()}
-            className='h-10 w-full rounded-[10px] border-0 bg-transparent pl-3 transition-none focus-visible:border-transparent md:h-12 md:bg-white md:pl-4 md:pl-5 md:transition-colors!'
+            className={cn(
+              'h-10 w-full rounded-[10px] border-0 bg-transparent pl-3 transition-none focus-visible:border-transparent md:h-12 md:bg-white md:pl-4 md:pl-5 md:transition-colors!',
+              isFocus && 'bg-white dark:bg-neutral-700'
+            )}
             autoComplete='off'
           />
 
@@ -143,14 +146,16 @@ export const SearchBar = ({ className }: SearchBarProps) => {
           <Search className={cn('size-5 text-white')} />
         </Button>
 
-        <Button
-          type='button'
-          aria-label='Открыть фильтр'
-          onClick={() => onClickFilter()}
-          className='flex h-10 shrink-0 items-center justify-center bg-transparent px-2.5 md:hidden'
-        >
-          <SlidersHorizontal className='size-5 text-gray-500' />
-        </Button>
+        {!isFocus && (
+          <Button
+            type='button'
+            aria-label='Открыть фильтр'
+            onClick={() => onClickFilter()}
+            className='flex h-10 shrink-0 items-center justify-center bg-transparent px-2.5 md:hidden'
+          >
+            <SlidersHorizontal className='size-5 text-gray-500' />
+          </Button>
+        )}
 
         {isHistoryShown && (
           <div className='custom-shadow absolute top-[calc(100%+4px)] left-0 z-100 max-h-80 w-full overflow-hidden overflow-y-auto rounded-lg bg-white dark:bg-gray-100'>
