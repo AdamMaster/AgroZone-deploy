@@ -118,7 +118,7 @@ export const SearchBar = ({ className }: SearchBarProps) => {
             onChange={e => handleInputChange(e.target.value)}
             onClick={() => onClickInput()}
             className={cn(
-              'h-10 w-full rounded-[10px] border-0 bg-transparent pl-3 transition-none focus-visible:border-transparent md:h-12 md:bg-white md:pl-4 md:pl-5 md:transition-colors!',
+              'h-12 w-full rounded-[10px] border-0 bg-transparent pl-3 transition-none focus-visible:border-transparent md:bg-white md:pl-4 md:pl-5 md:transition-colors!',
               isFocus && 'bg-white dark:bg-neutral-700'
             )}
             autoComplete='off'
