@@ -28,7 +28,10 @@ export const DealerFeedTariffSection = ({ dealerFeed }: DealerFeedTariffSectionP
   const [selectedTier, setSelectedTier] = useState<DealerTier>('UP_TO_20')
   const { startSubscriptionCheckout, isStartingSubscriptionCheckout } = useDealerSubscriptionCheckout()
 
-  const isActive = !!dealerFeed.subscriptionTier && !!dealerFeed.subscriptionUntil && new Date(dealerFeed.subscriptionUntil) > new Date()
+  const isActive =
+    !!dealerFeed.subscriptionTier &&
+    !!dealerFeed.subscriptionUntil &&
+    new Date(dealerFeed.subscriptionUntil) > new Date()
 
   return (
     <div className='rounded-xl bg-gray-50 p-6'>
@@ -68,7 +71,7 @@ export const DealerFeedTariffSection = ({ dealerFeed }: DealerFeedTariffSectionP
       <Button
         onClick={() => startSubscriptionCheckout(selectedTier)}
         disabled={isStartingSubscriptionCheckout}
-        className='bg-orange-400 hover:bg-orange-500'
+        className='bg-amber-400 hover:bg-amber-500'
       >
         {isActive ? 'Сменить тариф' : 'Оформить тариф'}
       </Button>

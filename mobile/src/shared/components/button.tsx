@@ -33,7 +33,7 @@ const VARIANT_CLASSES: Record<ButtonVariant, { container: string; text: string; 
     spinner: 'accent-destructive'
   },
   // Оранжевая — «Оформить премиум», как на сайте.
-  premium: { container: 'bg-orange-400', text: 'text-white', spinner: 'accent-white' }
+  premium: { container: 'bg-amber-400', text: 'text-white', spinner: 'accent-white' }
 }
 
 // Основная кнопка приложения. Высота 48 — удобная зона нажатия для пальца
