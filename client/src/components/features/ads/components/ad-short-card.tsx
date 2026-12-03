@@ -231,7 +231,7 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
               {ad.status === 'PENDING' && (
                 <Tooltip>
                   <TooltipTrigger className='-order-1'>
-                    <span className='mb-1 flex w-fit items-center rounded-2xl bg-orange-200 px-2 py-0.5 text-xs dark:text-neutral-900'>
+                    <span className='mb-1 flex w-fit items-center rounded-2xl bg-amber-200 px-2 py-0.5 text-xs dark:text-neutral-900'>
                       На модерации
                     </span>
                   </TooltipTrigger>
@@ -242,7 +242,7 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
                 </Tooltip>
               )}
               {ad.status === 'EXPIRED' && (
-                <span className='flex w-fit items-center rounded-2xl bg-orange-200 px-2 py-0.5 text-xs'>
+                <span className='flex w-fit items-center rounded-2xl bg-amber-200 px-2 py-0.5 text-xs'>
                   Срок действия истек
                 </span>
               )}

@@ -67,7 +67,7 @@ export const MyAdCard = memo(function MyAdCard({ ad, isOwnerPremium, onOpen, onE
         <View className='flex-1'>
           {ad.status === 'PENDING' && (
             <Pressable onPress={() => toggleHint('pending')} className='mb-1 self-start' hitSlop={4}>
-              <Text className='rounded-2xl bg-orange-200 px-2 py-0.5 text-xs text-neutral-900'>На модерации</Text>
+              <Text className='rounded-2xl bg-amber-200 px-2 py-0.5 text-xs text-neutral-900'>На модерации</Text>
             </Pressable>
           )}
           {ad.status === 'SUSPENDED' && (
@@ -91,7 +91,7 @@ export const MyAdCard = memo(function MyAdCard({ ad, isOwnerPremium, onOpen, onE
             )}
           </View>
           {ad.status === 'EXPIRED' && (
-            <Text className='self-start rounded-2xl bg-orange-200 px-2 py-0.5 text-xs text-neutral-900'>
+            <Text className='self-start rounded-2xl bg-amber-200 px-2 py-0.5 text-xs text-neutral-900'>
               Срок действия истек
             </Text>
           )}

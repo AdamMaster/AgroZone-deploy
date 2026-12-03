@@ -125,9 +125,7 @@ export const AdModerationDetail = ({ id }: AdModerationDetailProps) => {
         <Heading level={1} className='text-white'>
           {ad.title}
         </Heading>
-        <span className='rounded-2xl bg-orange-200 px-2 py-0.5 text-xs'>
-          {AD_STATUS_LABELS[ad.status] ?? ad.status}
-        </span>
+        <span className='rounded-2xl bg-amber-200 px-2 py-0.5 text-xs'>{AD_STATUS_LABELS[ad.status] ?? ad.status}</span>
       </div>
 
       <div className='mb-8 grid grid-cols-1 gap-10 lg:grid-cols-[1fr_360px]'>

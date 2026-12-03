@@ -7,7 +7,7 @@ const STATUS_LABELS: Record<DealerFeedStatus, string> = {
 }
 
 const STATUS_COLORS: Record<DealerFeedStatus, string> = {
-  PENDING_REVIEW: 'bg-orange-200',
+  PENDING_REVIEW: 'bg-amber-200',
   APPROVED: 'bg-green-200',
   REJECTED: 'bg-red-200'
 }
