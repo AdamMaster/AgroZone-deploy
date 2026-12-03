@@ -156,11 +156,11 @@ export const UserAdminDetail = ({ id }: UserAdminDetailProps) => {
               </div>
 
               <div className='min-w-0 flex-1'>
-                <div className='flex flex-wrap items-center gap-0 sm:flex-nowrap sm:gap-2'>
-                  <span className='truncate font-medium'>{ad.title}</span>
-                  <span className='-order-1 rounded-full bg-mist-500/30 px-2 py-0.5 text-[11px] text-mist-200 sm:order-1'>
+                <div className='flex flex-col gap-0'>
+                  <span className='w-max rounded-full bg-mist-500/30 px-2 py-0.5 text-[11px] text-mist-200'>
                     {AD_STATUS_LABELS[ad.status] ?? ad.status}
                   </span>
+                  <span className='truncate font-medium'>{ad.title}</span>
                 </div>
                 <p className='text-sm text-mist-300'>
                   {formatPriceWithUnit(ad.price, ad.unit)} · {formatFullDate(ad.createdAt)}
