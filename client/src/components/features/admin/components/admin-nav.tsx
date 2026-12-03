@@ -1,18 +1,6 @@
 'use client'
 
-import {
-  ArrowLeft,
-  Building2,
-  Flag,
-  LayoutDashboard,
-  Settings,
-  ShieldCheck,
-  Star,
-  UserCheck,
-  UserPlus,
-  UserX
-} from 'lucide-react'
-import Image from 'next/image'
+import { Building2, Flag, LayoutDashboard, Settings, ShieldCheck, Star, UserCheck, UserPlus, UserX } from 'lucide-react'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 
@@ -41,10 +29,7 @@ export const AdminNav = () => {
 
   return (
     <nav>
-      <Link href='/' className='mb-4 block px-4.5'>
-        <Image src='/images/logo-white.svg' alt='Logo' width={110} height={32} />
-      </Link>
-      <ul className='flex flex-col gap-1 px-2'>
+      <ul className='flex min-w-160 flex-row flex-wrap gap-1 px-2 sm:flex-col'>
         {items.map(item => {
           const isActive = item.exact
             ? pathname === item.href
@@ -55,8 +40,8 @@ export const AdminNav = () => {
               <Link
                 href={item.href}
                 className={cn(
-                  'flex items-center gap-2 rounded-sm px-3 py-1.5 text-mist-50 hover:bg-mist-600/30',
-                  isActive && 'bg-mist-600/30'
+                  'flex items-center gap-2 rounded-sm bg-mist-600/50 px-3 py-1.5 text-mist-50 hover:bg-mist-600/30 sm:bg-transparent',
+                  isActive && 'bg-mist-500/80 sm:bg-mist-600/30'
                 )}
               >
                 {item.label}
