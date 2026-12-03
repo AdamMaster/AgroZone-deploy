@@ -28,8 +28,8 @@ export const AdminNav = () => {
   const pathname = usePathname()
 
   return (
-    <nav>
-      <ul className='flex min-w-160 flex-row flex-wrap gap-1 px-2 sm:flex-col'>
+    <nav className='overflow-auto pt-6 pb-4 sm:pb-0'>
+      <ul className='flex min-w-160 flex-row flex-wrap gap-1 px-2 sm:min-w-0 sm:flex-col'>
         {items.map(item => {
           const isActive = item.exact
             ? pathname === item.href
