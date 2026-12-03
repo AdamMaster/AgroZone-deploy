@@ -142,7 +142,7 @@ export const UserAdminDetail = ({ id }: UserAdminDetailProps) => {
         {ads.map(ad => (
           <div
             key={ad.id}
-            className='flex flex-col items-center gap-3 rounded-md bg-mist-700/30 p-3 hover:bg-mist-700/40 sm:flex-row'
+            className='flex flex-col items-end gap-3 rounded-md bg-mist-700/30 p-3 hover:bg-mist-700/40 sm:flex-row sm:items-center'
           >
             <Link
               href={`/ads/${ad.id}`}
