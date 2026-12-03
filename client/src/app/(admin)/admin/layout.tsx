@@ -17,7 +17,7 @@ export default function AdminLayout({
           </Link>
           <AdminNav />
         </div>
-        <div className='relative w-full bg-mist-800/30 px-6'>{children}</div>
+        <div className='relative w-full bg-mist-800/30 px-4 sm:px-6'>{children}</div>
       </div>
     </div>
   )
