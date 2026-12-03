@@ -142,12 +142,12 @@ export const UserAdminDetail = ({ id }: UserAdminDetailProps) => {
         {ads.map(ad => (
           <div
             key={ad.id}
-            className='flex flex-col items-end gap-3 rounded-md bg-mist-700/30 p-3 hover:bg-mist-700/40 sm:flex-row sm:items-center'
+            className='flex flex-col items-start gap-3 rounded-md bg-mist-700/30 p-3 hover:bg-mist-700/40 sm:flex-row sm:items-center'
           >
             <Link
               href={`/ads/${ad.id}`}
               target='_blank'
-              className='flex min-w-0 flex-1 flex-wrap items-center gap-3 sm:flex-nowrap'
+              className='flex w-full min-w-0 flex-1 flex-wrap items-start gap-3 sm:flex-nowrap sm:items-center'
             >
               <div className='relative size-14 shrink-0 overflow-hidden rounded-sm bg-mist-700'>
                 {ad.images[0] && (
