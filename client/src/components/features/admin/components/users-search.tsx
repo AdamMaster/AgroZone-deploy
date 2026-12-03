@@ -58,7 +58,9 @@ export const UsersSearch = () => {
               href={`/admin/users/${user.id}`}
               className='flex items-center gap-3 rounded-md bg-mist-700/20 p-3 hover:bg-mist-700/40'
             >
-              <UserAvatar user={user} />
+              <div className='hidden sm:block'>
+                <UserAvatar user={user} />
+              </div>
 
               <div className='min-w-0 flex-1'>
                 <div className='flex flex-wrap items-center gap-2'>
