@@ -71,6 +71,10 @@ class AdsService {
     return response
   }
 
+  async getTotalCount(): Promise<{ total: number }> {
+    return api.get<{ total: number }>(`${this.URL}?page=1&limit=1`)
+  }
+
   async findLocations(): Promise<ILocationOption[]> {
     const response = await api.get<ILocationOption[]>(`${this.URL}/locations`)
     return response

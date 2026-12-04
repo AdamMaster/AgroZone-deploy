@@ -1,19 +1,36 @@
 'use client'
 
 import Link from 'next/link'
+import { useEffect, useState } from 'react'
 
 import { AdPhoto } from '@/components/features/ads/components/ad-photo'
 import { Button, Heading } from '@/components/ui'
 
+import { api } from '@/shared/api'
 import { formatPhoneNumber } from '@/shared/utils'
 
 import { usePendingAds, usePublishAd } from '../../ads/hooks'
+import { adsService } from '../../ads/services'
 import { ADMIN_BUTTON_CLASS } from '../constants/admin-ui.constants'
 import { RejectAdDialog } from './reject-ad-dialog'
 
 export const ModerationQueue = () => {
   const { pendingAds, isLoading } = usePendingAds()
   const { publishAd, isLoadingPublish } = usePublishAd()
+  const [adsQuantity, setAdsQuantity] = useState<number | null>(null)
+
+  useEffect(() => {
+    const fetchAdsQuantity = async () => {
+      try {
+        const { total } = await adsService.getTotalCount()
+        setAdsQuantity(total)
+      } catch (error) {
+        console.error(error)
+      }
+    }
+
+    fetchAdsQuantity()
+  }, [])
 
   return (
     <div className='py-6 text-mist-50'>
@@ -49,6 +66,7 @@ export const ModerationQueue = () => {
           </div>
         ))}
       </div>
+      <p>Количество опубликованных объявлений: {adsQuantity}</p>
     </div>
   )
 }
