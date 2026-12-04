@@ -2,6 +2,7 @@
 
 import Link from 'next/link'
 
+import { AdPhoto } from '@/components/features/ads/components/ad-photo'
 import { Button, Heading } from '@/components/ui'
 
 import { formatPhoneNumber } from '@/shared/utils'
@@ -9,7 +10,6 @@ import { formatPhoneNumber } from '@/shared/utils'
 import { usePendingAds, usePublishAd } from '../../ads/hooks'
 import { ADMIN_BUTTON_CLASS } from '../constants/admin-ui.constants'
 import { RejectAdDialog } from './reject-ad-dialog'
-import { AdPhoto } from '@/components/features/ads/components/ad-photo'
 
 export const ModerationQueue = () => {
   const { pendingAds, isLoading } = usePendingAds()
@@ -23,12 +23,14 @@ export const ModerationQueue = () => {
 
       <div className='flex flex-col gap-3'>
         {pendingAds.map(ad => (
-          <div key={ad.id} className='flex gap-4 rounded-md bg-mist-700/50 p-3'>
+          <div key={ad.id} className='flex flex-wrap gap-4 rounded-md bg-mist-700/50 p-3 sm:flex-nowrap'>
             <div className='relative size-20 shrink-0 overflow-hidden rounded-md'>
-              {ad.images[0] && <AdPhoto src={ad.images[0]} alt={ad.title} fill className='object-cover' sizes='200px' />}
+              {ad.images[0] && (
+                <AdPhoto src={ad.images[0]} alt={ad.title} fill className='object-cover' sizes='200px' />
+              )}
             </div>
 
-            <div className='min-w-0 flex-1'>
+            <div className='flex-1'>
               <Link href={`/admin/moderation/${ad.id}`} className='hover:text-primary font-semibold'>
                 {ad.title}
               </Link>
