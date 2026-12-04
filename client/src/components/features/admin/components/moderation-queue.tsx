@@ -21,7 +21,7 @@ export const ModerationQueue = () => {
 
       {!isLoading && pendingAds.length === 0 && <p className='text-sm'>Нечего проверять — очередь пуста.</p>}
 
-      <div className='flex flex-col gap-3'>
+      <div className='flex max-w-4xl flex-col gap-3'>
         {pendingAds.map(ad => (
           <div key={ad.id} className='flex flex-wrap gap-4 rounded-md bg-mist-700/50 p-3 sm:flex-nowrap'>
             <div className='relative size-20 shrink-0 overflow-hidden rounded-md'>
