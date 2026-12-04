@@ -66,7 +66,7 @@ export const ModerationQueue = () => {
           </div>
         ))}
       </div>
-      <p>Количество опубликованных объявлений: {adsQuantity}</p>
+      <p className='mt-4'>Опубликованных объявлений: {adsQuantity}</p>
     </div>
   )
 }
