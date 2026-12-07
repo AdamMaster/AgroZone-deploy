@@ -153,7 +153,7 @@ export const SearchBar = ({ className }: SearchBarProps) => {
             onClick={() => onClickFilter()}
             className='flex h-10 shrink-0 items-center justify-center bg-transparent px-2.5 md:hidden'
           >
-            <SlidersHorizontal className='size-5 text-gray-500' />
+            <SlidersHorizontal className='size-5 text-white' />
           </Button>
         )}
 
