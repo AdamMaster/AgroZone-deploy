@@ -651,6 +651,8 @@ const FOOD_READY = [
 
 export const AGRO_RAW_FEATURES = [
   { name: 'variety', label: 'Сорт/гибрид', type: 'TEXT' },
+  { name: 'caliber', label: 'Калибр/размер', type: 'NUMBER', unit: 'мм' },
+  { name: 'origin_country', label: 'Страна происхождения', type: 'TEXT' },
   { name: 'quality_grade', label: 'Класс/сорт качества', type: 'TEXT' },
   { name: 'harvest_year', label: 'Год урожая', type: 'NUMBER', unit: 'год' },
   { name: 'moisture', label: 'Влажность', type: 'NUMBER', unit: '%', min: 0, max: 100 },
