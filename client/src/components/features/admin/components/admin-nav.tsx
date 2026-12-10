@@ -41,7 +41,7 @@ export const AdminNav = () => {
                 href={item.href}
                 className={cn(
                   'flex items-center gap-2 rounded-sm bg-mist-600/50 px-3 py-1.5 text-mist-50 hover:bg-mist-600/30 sm:bg-transparent',
-                  isActive && 'bg-mist-500/80 sm:bg-mist-600/30'
+                  isActive && 'bg-secondary sm:bg-mist-600/30'
                 )}
               >
                 {item.label}

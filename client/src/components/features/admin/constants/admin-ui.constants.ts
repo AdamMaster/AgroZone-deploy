@@ -16,4 +16,4 @@ export const getAdminChipClassName = (isActive: boolean) =>
 export const fieldClassName =
   'rounded-md border-mist-700 bg-mist-900! placeholder:text-mist-500 hover:bg-mist-800/40 focus-visible:border-mist-600 focus-visible:bg-mist-800/40'
 
-export const buttonBackClassName = 'bg-transparent! w-auto h-auto'
+export const buttonBackClassName = 'bg-transparent! w-auto h-auto hover:bg-transparent!'
