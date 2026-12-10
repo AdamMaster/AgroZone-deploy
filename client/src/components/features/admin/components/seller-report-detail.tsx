@@ -11,7 +11,9 @@ import { AD_STATUS_LABELS } from '@/shared/constants/ad-statuses'
 import { SELLER_REPORT_REASON_LABELS } from '@/shared/constants/seller-report-reasons'
 import { formatPhoneNumber } from '@/shared/utils'
 
-import { ADMIN_BUTTON_CLASS } from '../constants/admin-ui.constants'
+import { cn } from '@/lib/utils'
+
+import { ADMIN_BUTTON_CLASS, buttonBackClassName } from '../constants/admin-ui.constants'
 import {
   SELLER_REPORT_STATUS_LABELS,
   SELLER_REVIEW_SIGNAL_LABELS,
@@ -60,7 +62,7 @@ export const SellerReportDetail = ({ sellerId }: SellerReportDetailProps) => {
   return (
     <div className='flex max-w-3xl flex-col gap-6 py-6 text-mist-50'>
       <div>
-        <ButtonBack onClick={() => router.push('/admin/seller-reports')} />
+        <ButtonBack className={cn('mb-4', buttonBackClassName)} onClick={() => router.back()} />
         <Heading level={3} className='mt-2 text-mist-50'>
           {seller.deletedAt ? 'Удалённый аккаунт' : (seller.displayName ?? 'Продавец')}
         </Heading>

@@ -21,6 +21,7 @@ import { photoVariantUrl } from '@/shared/utils/photo-variants'
 
 import { cn } from '@/lib/utils'
 
+import { buttonBackClassName } from '../constants/admin-ui.constants'
 import { RejectAdDialog } from './reject-ad-dialog'
 
 import 'yet-another-react-lightbox/styles.css'
@@ -118,10 +119,7 @@ export const AdModerationDetail = ({ id }: AdModerationDetailProps) => {
       />
 
       <div className='mb-6 flex items-center gap-2'>
-        <ButtonBack
-          className='mr-3 bg-neutral-700 text-neutral-50 hover:bg-neutral-600'
-          onClick={() => router.back()}
-        />
+        <ButtonBack className={cn('mb-4', buttonBackClassName)} onClick={() => router.back()} />
         <Heading level={1} className='text-white'>
           {ad.title}
         </Heading>

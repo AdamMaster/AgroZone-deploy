@@ -15,7 +15,7 @@ import { formatFullDate, formatPhoneNumber, formatPriceWithUnit } from '@/shared
 import { cn } from '@/lib/utils'
 
 import { useAdminUserAds } from '../../ads/hooks'
-import { ADMIN_BUTTON_CLASS } from '../constants/admin-ui.constants'
+import { ADMIN_BUTTON_CLASS, buttonBackClassName } from '../constants/admin-ui.constants'
 import { useAdminUserDetail } from '../hooks'
 import { DeleteAdAdminDialog } from './delete-ad-admin-dialog'
 import { SetAdCategoryDialog } from './set-ad-category-dialog'
@@ -52,7 +52,7 @@ export const UserAdminDetail = ({ id }: UserAdminDetailProps) => {
 
   return (
     <div className='max-w-3xl py-6 text-mist-50'>
-      <ButtonBack className='mb-4 bg-mist-700 hover:bg-mist-600' onClick={() => router.push('/admin/users')} />
+      <ButtonBack className={cn('mb-4', buttonBackClassName)} onClick={() => router.back()} />
 
       <div className='mb-6 flex items-start gap-4'>
         <UserAvatar user={user} size='lg' />
