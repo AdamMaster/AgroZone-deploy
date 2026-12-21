@@ -13,6 +13,11 @@ export interface Category {
   // Единицы цены (ключи enum PriceUnit: 'TON', 'KG', ...). Реально заданы
   // только у листовых категорий, см. getEffectivePriceUnits.
   priceUnits?: string[]
+  status?: 'ACTIVE' | 'HIDDEN' | 'ARCHIVED'
+  isSelectable?: boolean
+  version?: number
+  redirectToCategoryId?: string | null
+  aliases?: string[]
   children?: Category[]
 }
 
@@ -29,6 +34,15 @@ export interface CategoryFeature {
   options?: string[]
   // Первая единица — каноническая: в ней значения хранятся и фильтруются.
   units?: string[]
+  unitAliases?: Record<string, string>
+  unitFactors?: Record<string, number>
+  min?: number | null
+  max?: number | null
+  additional?: boolean
+  legacy?: boolean
+  perPack?: boolean
+  aliases?: Record<string, string>
+  legacyKeys?: string[]
   filterable: boolean
 }
 

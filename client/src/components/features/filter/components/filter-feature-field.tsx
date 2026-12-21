@@ -14,6 +14,8 @@ import {
   Switch
 } from '@/components/ui'
 
+import { normalizeUnit } from '@/shared/utils/unit-conversion'
+
 import { ICategoryFeature } from '../../categories/types'
 import { FeatureFilterValue } from '../types/filter.types'
 
@@ -99,7 +101,7 @@ const NumberRangeField = ({ feature, value, onChange }: FilterFeatureFieldProps)
       return
     }
 
-    onChange({ min: parsedMin, max: parsedMax })
+    onChange({ min: parsedMin, max: parsedMax, unit: units.length > 1 ? unit : undefined })
   }
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -108,22 +110,34 @@ const NumberRangeField = ({ feature, value, onChange }: FilterFeatureFieldProps)
     }
   }
 
-  // Значение всегда хранится и фильтруется на бэкенде в КАНОНИЧЕСКОЙ единице
-  // (units[0], см. комментарий у ICategoryFeature.units в
-  // categories.types.ts) — у backend-фильтра (AdsService.resolveFeatureFilters)
-  // нет никакой конвертации единиц, он просто сравнивает сырое значение из
-  // ads.features. Раньше рядом с полем не было ВООБЩЕ никакой подсказки о
-  // единице — пользователь мог ввести "5" для "Рабочая ширина" не понимая,
-  // 5 мм это или 5 м, и получить бессмысленную выдачу. Показываем
-  // каноническую единицу подписью — то же самое место в вёрстке, что и у
-  // формы подачи объявления для случая с одной единицей (см.
-  // dynamic-field.tsx), но здесь без выбора единицы: конвертировать
-  // введённое число не во что — фильтр всё равно уйдёт в канонической.
-  const unit = feature.units?.[0]
+  const units = feature.units ?? []
+  const [pendingUnit, setPendingUnit] = useState<string>()
+  const storedUnit = range ? range.unit : pendingUnit
+  const selected = storedUnit ? normalizeUnit(storedUnit, feature.unitAliases) : undefined
+  const unit = selected && units.includes(selected) ? selected : units[0]
+  const selectUnit = (next: string | null) => {
+    if (!next || !units.includes(next)) return
+    setPendingUnit(next)
+    if (range) onChange({ ...range, unit: next })
+  }
 
   return (
     <div className='flex flex-col gap-2'>
-      <Label>{unit ? `${feature.label}, ${unit}` : feature.label}</Label>
+      <Label>{units.length === 1 && unit ? `${feature.label}, ${unit}` : feature.label}</Label>
+      {units.length > 1 && (
+        <Select value={unit} onValueChange={selectUnit}>
+          <SelectTrigger aria-label={`Единица измерения: ${feature.label}`}>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {units.map(item => (
+              <SelectItem key={item} value={item}>
+                {item}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      )}
       <div className='flex items-center gap-2'>
         <Input
           type='number'

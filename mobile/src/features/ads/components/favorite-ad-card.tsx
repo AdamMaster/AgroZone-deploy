@@ -37,7 +37,9 @@ export const FavoriteAdCard = memo(function FavoriteAdCard({ ad, onOpen, onRemov
             <FavoriteButton isFavorite isLoading={isRemoving} onPress={() => onRemove(ad)} size={20} />
           </View>
         </View>
-        <Text className='text-base font-bold text-gray-950'>{formatPriceWithUnit(ad.price, ad.unit)}</Text>
+        <Text className='text-base font-bold text-gray-950'>
+          {formatPriceWithUnit(ad.price, ad.unit, ad.vatIncluded, ad.priceFrom)}
+        </Text>
         <Text className='text-[13px] text-gray-500'>{ad.address}</Text>
       </View>
     </Pressable>

@@ -1,7 +1,9 @@
+/// <reference types="jest" />
 import { Test, TestingModule } from '@nestjs/testing'
 import { BadRequestException, ConflictException, ForbiddenException, Logger, NotFoundException } from '@nestjs/common'
 
 import { AdsService } from './ads.service'
+import { VatFilter } from './dto/find-ads-query.dto'
 import { PrismaService } from '@/prisma/prisma.service'
 import { FileService } from '../file/file.service'
 import { ConfigService } from '@nestjs/config'
@@ -24,7 +26,31 @@ import { GeocodeService } from './geocode.service'
 // остальным зависимостям достаточно пустых jest.fn()-объектов.
 describe('AdsService', () => {
   let service: AdsService
-  let prisma: any
+  const createPrismaMock = () => ({
+    $queryRaw: jest.fn(),
+    ad: {
+      findUnique: jest.fn(),
+      findFirst: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+      delete: jest.fn(),
+      findMany: jest.fn(),
+      groupBy: jest.fn(),
+      count: jest.fn().mockResolvedValue(0)
+    },
+    category: {
+      findUnique: jest.fn().mockResolvedValue({ priceUnits: [], status: 'ACTIVE', isSelectable: true })
+    },
+    user: {
+      findUnique: jest.fn().mockResolvedValue({ premiumUntil: null })
+    },
+    adPhoneReveal: {
+      createMany: jest.fn().mockResolvedValue({ count: 1 })
+    },
+    adBump: { count: jest.fn().mockResolvedValue(0) },
+    adServicePurchase: { count: jest.fn().mockResolvedValue(0) }
+  })
+  let prisma: ReturnType<typeof createPrismaMock>
   let categoriesService: any
   let fileService: any
   let userService: any
@@ -33,29 +59,7 @@ describe('AdsService', () => {
   let geocodeService: any
 
   beforeEach(async () => {
-    prisma = {
-      ad: {
-        findUnique: jest.fn(),
-        findFirst: jest.fn(),
-        create: jest.fn(),
-        update: jest.fn(),
-        delete: jest.fn(),
-        findMany: jest.fn(),
-        groupBy: jest.fn(),
-        count: jest.fn().mockResolvedValue(0)
-      },
-      category: {
-        findUnique: jest.fn()
-      },
-      user: {
-        findUnique: jest.fn().mockResolvedValue({ premiumUntil: null })
-      },
-      adPhoneReveal: {
-        createMany: jest.fn().mockResolvedValue({ count: 1 })
-      },
-      adBump: { count: jest.fn().mockResolvedValue(0) },
-      adServicePurchase: { count: jest.fn().mockResolvedValue(0) }
-    }
+    prisma = createPrismaMock()
 
     fileService = {
       uploadAdPhoto: jest.fn(),
@@ -205,7 +209,13 @@ describe('AdsService', () => {
 
     // Листовая категория (children: 0) с явно заданными priceUnits — базовый
     // "счастливый путь" для большинства тестов ниже.
-    const leafCategory = { id: 'cat-new', priceUnits: ['ITEM', 'TON'], _count: { children: 0 } }
+    const leafCategory = {
+      id: 'cat-new',
+      priceUnits: ['ITEM', 'TON'],
+      status: 'ACTIVE',
+      isSelectable: true,
+      _count: { children: 0 }
+    }
 
     it('выбрасывает NotFoundException, если объявление не найдено', async () => {
       prisma.ad.findUnique.mockResolvedValue(null)
@@ -355,6 +365,22 @@ describe('AdsService', () => {
     })
 
     describe('update', () => {
+      it('явно очищает цену и признак «от», но сохраняет их при отсутствии полей в PATCH', async () => {
+        prisma.ad.findFirst.mockResolvedValue({ ...existingAd, price: 100n, priceFrom: true })
+        await service.update('ad-1', { title: 'Новое название' }, 'user-1')
+        expect(prisma.ad.update.mock.calls[0][0].data).not.toHaveProperty('price')
+        expect(prisma.ad.update.mock.calls[0][0].data).not.toHaveProperty('priceFrom')
+
+        await service.update('ad-1', { price: null, priceFrom: true }, 'user-1')
+        expect(prisma.ad.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ price: null, priceFrom: false }) })
+        )
+        await service.update('ad-1', { price: 100.6 }, 'user-1')
+        expect(prisma.ad.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ price: 101n, priceFrom: true }) })
+        )
+      })
+
       it('удаляет из S3 только убранные фото и только после записи в БД', async () => {
         const order: string[] = []
         prisma.ad.update.mockImplementation(() => {
@@ -600,7 +626,7 @@ describe('AdsService', () => {
       )
 
       it('единица цены не из списка категории: новый черновик не создаётся и фото не грузятся', async () => {
-        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'] })
+        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'], status: 'ACTIVE', isSelectable: true })
 
         await expect(
           service.saveDraft('user-1', { categoryId: 'cat-1', title: 'Т', unit: 'HOUR' } as any, [file])
@@ -611,7 +637,7 @@ describe('AdsService', () => {
       })
 
       it('то же при обновлении черновика: запись не меняется', async () => {
-        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'] })
+        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'], status: 'ACTIVE', isSelectable: true })
 
         await expect(
           service.saveDraft('user-1', { categoryId: 'cat-1', title: 'Т', unit: 'HOUR' } as any, [file], 'ad-1')
@@ -621,8 +647,25 @@ describe('AdsService', () => {
         expect(fileService.uploadAdPhoto).not.toHaveBeenCalled()
       })
 
-      it('без явной единицы проверяется единица по умолчанию — «штука»', async () => {
-        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'] })
+      it('сохраняет прежнюю единицу черновика только в исходной категории', async () => {
+        prisma.ad.findFirst.mockResolvedValue({ ...existingAd, categoryId: 'cat-1', unit: 'LITER' })
+        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'], status: 'ARCHIVED', isSelectable: false })
+        const dto = { categoryId: 'cat-1', title: 'Молоко', unit: 'LITER' } as const
+
+        await service.saveDraft('user-1', dto, [], 'ad-1')
+        await service.saveDraft('user-1', { ...dto, unit: undefined }, [], 'ad-1')
+        expect(prisma.ad.update).toHaveBeenCalledTimes(2)
+        expect(prisma.ad.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ unit: 'LITER' }) })
+        )
+        await expect(service.saveDraft('user-1', { ...dto, categoryId: 'cat-2' }, [], 'ad-1')).rejects.toThrow(
+          BadRequestException
+        )
+        expect(prisma.ad.update).toHaveBeenCalledTimes(2)
+      })
+
+      it('без прежней и явной единицы проверяется единица по умолчанию', async () => {
+        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'], status: 'ACTIVE', isSelectable: true })
 
         await expect(
           service.saveDraft('user-1', { categoryId: 'cat-1', title: 'Т' } as any, [], 'ad-1')
@@ -694,7 +737,11 @@ describe('AdsService', () => {
       })
 
       it('подходящая единица принимается', async () => {
-        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG', 'TON'] })
+        prisma.category.findUnique.mockResolvedValue({
+          priceUnits: ['KG', 'TON'],
+          status: 'ACTIVE',
+          isSelectable: true
+        })
 
         await service.saveDraft('user-1', { categoryId: 'cat-1', title: 'Т', unit: 'TON' } as any, [])
 
@@ -705,10 +752,30 @@ describe('AdsService', () => {
     describe('create', () => {
       beforeEach(() => {
         userService.findById.mockResolvedValue({ phones: [{ phone: '79991234567', isPrimary: true }] })
-        prisma.category.findUnique.mockResolvedValue({ priceUnits: [] })
+        prisma.category.findUnique.mockResolvedValue({ priceUnits: [], status: 'ACTIVE', isSelectable: true })
       })
 
       const dto = { title: 'Трактор', categoryId: 'cat-1', phone: '79991234567' } as any
+
+      it('не создаёт объявление в скрытой или недоступной категории', async () => {
+        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['ITEM'], status: 'HIDDEN', isSelectable: false })
+        await expect(
+          service.create(
+            {
+              title: 'Трактор',
+              description: 'Описание',
+              address: 'Москва',
+              lat: 55.75,
+              lng: 37.61,
+              categoryId: 'cat-1'
+            },
+            'user-1',
+            [file]
+          )
+        ).rejects.toThrow(BadRequestException)
+        expect(prisma.ad.create).not.toHaveBeenCalled()
+        expect(fileService.uploadAdPhoto).not.toHaveBeenCalled()
+      })
 
       it('не принимает готовые ссылки из existingImages — у нового объявления только загруженные файлы', async () => {
         await service.create({ ...dto, existingImages: ['https://cdn.example/ads/foreign.jpg'] }, 'user-1', [file])
@@ -760,7 +827,7 @@ describe('AdsService', () => {
       })
 
       it('не загружает файлы, если единица цены не подходит категории', async () => {
-        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'] })
+        prisma.category.findUnique.mockResolvedValue({ priceUnits: ['KG'], status: 'ACTIVE', isSelectable: true })
 
         await expect(service.create({ ...dto, unit: 'HOUR' }, 'user-1', [file])).rejects.toThrow(BadRequestException)
 
@@ -898,6 +965,35 @@ describe('AdsService', () => {
 
       const idsQuery = prisma.$queryRaw.mock.calls[1][0] as { sql: string }
       expect(idsQuery.sql).toContain('ORDER BY ads.sort_at DESC, ads.id DESC')
+    })
+
+    it.each([
+      [VatFilter.INCLUDED, true],
+      [VatFilter.EXCLUDED, false]
+    ])('фильтрует НДС %s в подсчёте и выдаче', async (vat, included) => {
+      await service.findAll({ vat })
+
+      for (const call of prisma.$queryRaw.mock.calls) {
+        const query = call[0] as { sql: string; values: unknown[] }
+        expect(query.sql).toContain('ads.vat_included = ?')
+        expect(query.values).toContain(included)
+      }
+    })
+
+    it('при выборе обоих вариантов НДС показывает только явно указанный НДС', async () => {
+      await service.findAll({ vat: VatFilter.SPECIFIED })
+
+      for (const call of prisma.$queryRaw.mock.calls) {
+        expect((call[0] as { sql: string }).sql).toContain('ads.vat_included IS NOT NULL')
+      }
+    })
+
+    it('без фильтра НДС не исключает старые объявления', async () => {
+      await service.findAll({})
+
+      for (const call of prisma.$queryRaw.mock.calls) {
+        expect((call[0] as { sql: string }).sql).not.toContain('ads.vat_included')
+      }
     })
 
     it('телефон продавца не запрашивается из базы и не попадает в выдачу', async () => {
@@ -1192,9 +1288,7 @@ describe('AdsService', () => {
     it('неполный черновик — 400 со списком недостающего, статус не меняется', async () => {
       prisma.ad.findFirst.mockResolvedValue({ ...complete, description: 'коротко', address: '', phone: '' })
 
-      await expect(service.activate('ad1', 'owner')).rejects.toThrow(
-        'Чтобы опубликовать, заполните: описание, адрес, номер телефона'
-      )
+      await expect(service.activate('ad1', 'owner')).rejects.toThrow('Чтобы опубликовать, заполните: описание, адрес')
 
       expect(prisma.ad.update).not.toHaveBeenCalled()
     })
@@ -1222,6 +1316,31 @@ describe('AdsService', () => {
 
       expect(prisma.ad.update).toHaveBeenCalledWith(
         expect.objectContaining({ data: expect.objectContaining({ status: 'PUBLISHED' }) })
+      )
+    })
+
+    it('очистка цены, НДС и телефона при повторной публикации сохраняется и отправляет на модерацию', async () => {
+      prisma.ad.findFirst.mockResolvedValue({
+        id: 'ad1',
+        userId: 'owner',
+        status: 'EXPIRED',
+        price: 100n,
+        priceFrom: true,
+        vatIncluded: true,
+        phone: '79990001122'
+      })
+
+      await service.republish('ad1', 'owner', { price: null, priceFrom: true, vatIncluded: null, phone: '' })
+      expect(prisma.ad.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'PENDING',
+            price: null,
+            priceFrom: false,
+            vatIncluded: null,
+            phone: ''
+          })
+        })
       )
     })
 

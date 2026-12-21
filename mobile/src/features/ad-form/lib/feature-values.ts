@@ -1,6 +1,9 @@
 import type { CategoryFeature } from '@/features/categories/types/category.types'
 
-import { convertToCanonical, isConvertible } from './unit-conversion'
+import { convertToCanonical, isConvertible, normalizeUnit } from '@/shared/utils/unit-conversion'
+
+import { parsePackageValues } from './package-values'
+import { preparePackaging } from './packaging'
 
 export type FeatureValues = Record<string, unknown>
 
@@ -43,7 +46,7 @@ export function restoreSellerUnits(values: FeatureValues): FeatureValues {
 
     const name = key.slice(0, -'__sellerValue'.length)
     const sellerUnit = values[`${name}__sellerUnit`]
-    if (typeof sellerUnit !== 'string') continue
+    if (typeof sellerUnit !== 'string' || typeof values[key] !== 'number' || typeof values[name] !== 'number') continue
 
     result[name] = values[key]
     result[unitKey(name)] = sellerUnit
@@ -60,28 +63,73 @@ export function restoreSellerUnits(values: FeatureValues): FeatureValues {
 // values[name] всегда выражено в единице values[name__unit].
 export function normalizeFeatureUnits(
   values: FeatureValues | undefined,
-  features: readonly CategoryFeature[]
+  features: readonly CategoryFeature[],
+  original?: FeatureValues
 ): FeatureValues {
   if (!values) return {}
 
   const result: FeatureValues = { ...values }
 
+  // При правке другого поля сохраняем исходные единицы, точность и старые значения.
+  const initial = original && restoreSellerUnits(original)
+  const unchanged = (name: string) => {
+    if (!initial || initial[unitKey(name)] !== values[unitKey(name)]) return false
+    const before = initial[name]
+    const after = values[name]
+    return (
+      before === after ||
+      (Array.isArray(before) &&
+        Array.isArray(after) &&
+        before.length === after.length &&
+        before.every((item, index) => item === after[index]))
+    )
+  }
+
+  if (original) {
+    for (const key of Object.keys(original)) {
+      if (!key.endsWith('__sellerValue')) continue
+      const name = key.slice(0, -'__sellerValue'.length)
+      if (!unchanged(name)) continue
+      for (const suffix of ['', '__unit', '__sellerValue', '__sellerUnit']) {
+        const field = name + suffix
+        if (Object.hasOwn(original, field)) result[field] = original[field]
+        else delete result[field]
+      }
+    }
+  }
+
   for (const feature of features) {
+    if (unchanged(feature.name)) continue
     if (feature.type !== 'NUMBER' || !feature.units?.length) continue
 
     const raw = values[feature.name]
     if (raw === null || raw === undefined || raw === '') continue
 
+    // Список фасовок хранится в выбранной единице без потери точности.
+    if (feature.perPack && Array.isArray(raw)) {
+      const parsed = parsePackageValues(raw)
+      if (!parsed) continue
+      result[feature.name] = parsed.length ? parsed : null
+      const key = feature.name + '__unit'
+      if (parsed.length) result[key] = normalizeUnit(String(values[key] ?? feature.units[0]), feature.unitAliases)
+      else delete result[key]
+      delete result[feature.name + '__sellerValue']
+      delete result[feature.name + '__sellerUnit']
+      continue
+    }
+
     const value = Number(raw)
     if (!Number.isFinite(value)) continue
 
     const canonicalUnit = feature.units[0]
-    const chosenUnit = (values[unitKey(feature.name)] as string | undefined) ?? canonicalUnit
-    const convertible = isConvertible(feature.units)
+    const chosenUnit = normalizeUnit(String(values[unitKey(feature.name)] ?? canonicalUnit), feature.unitAliases)
+    const convertible = feature.units.includes(chosenUnit) && isConvertible(feature.units, feature.unitFactors)
     const sellerValueKey = `${feature.name}__sellerValue`
     const sellerUnitKey = `${feature.name}__sellerUnit`
 
-    result[feature.name] = convertible ? convertToCanonical(value, chosenUnit, canonicalUnit) : value
+    result[feature.name] = convertible
+      ? convertToCanonical(value, chosenUnit, canonicalUnit, feature.unitFactors)
+      : value
     result[unitKey(feature.name)] = convertible ? canonicalUnit : chosenUnit
 
     if (convertible && chosenUnit !== canonicalUnit) {
@@ -95,5 +143,7 @@ export function normalizeFeatureUnits(
     }
   }
 
+  const packaging = features.find(feature => feature.aliases)
+  if (packaging && !unchanged(packaging.name)) preparePackaging(result, features)
   return result
 }

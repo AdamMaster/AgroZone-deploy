@@ -1,10 +1,12 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
+import type { Server } from 'node:http'
 
 import { AuthGuard } from '@/auth/guards/auth.guard'
 import { RolesGuard } from '@/auth/guards/roles.guard'
 import { UserService } from '@/user/user.service'
+import { createHttpAuthFixture, type HttpTestPrincipal } from '../../test/fixtures/http-auth'
 
 import { SellerReviewModerationService } from './seller-review-moderation.service'
 import { SellerReviewsAdminController } from './seller-reviews-admin.controller'
@@ -14,9 +16,9 @@ const REVIEW_ID = '1798edb5-4e5a-4a6b-9c7d-8e9f0a1b2c3d'
 // Настоящие AuthGuard/RolesGuard и ValidationPipe, подменены сервис и поиск
 // пользователя: проверяем, что очередь и решения доступны только админу.
 describe('Модерация отзывов (HTTP)', () => {
-  let app: INestApplication
+  let app: INestApplication<Server>
   let moderationService: { findQueue: jest.Mock; moderate: jest.Mock }
-  let signedIn: { id: string; role: 'ADMIN' | 'USER' } | undefined
+  let signedIn: HttpTestPrincipal | undefined
 
   beforeEach(async () => {
     signedIn = undefined
@@ -25,6 +27,7 @@ describe('Модерация отзывов (HTTP)', () => {
       moderate: jest.fn().mockResolvedValue({ id: REVIEW_ID, status: 'HIDDEN' })
     }
 
+    const auth = createHttpAuthFixture(() => signedIn)
     const moduleRef = await Test.createTestingModule({
       controllers: [SellerReviewsAdminController],
       providers: [
@@ -33,17 +36,14 @@ describe('Модерация отзывов (HTTP)', () => {
         { provide: SellerReviewModerationService, useValue: moderationService },
         {
           provide: UserService,
-          useValue: { findById: jest.fn(async () => (signedIn ? { ...signedIn, deletedAt: null } : null)) }
+          useValue: auth.userService
         }
       ]
     }).compile()
 
-    app = moduleRef.createNestApplication()
+    app = moduleRef.createNestApplication<INestApplication<Server>>()
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
-    app.use((req: { session?: { userId: string } }, _res: unknown, next: () => void) => {
-      if (signedIn) req.session = { userId: signedIn.id }
-      next()
-    })
+    auth.install(app)
     await app.init()
   })
 

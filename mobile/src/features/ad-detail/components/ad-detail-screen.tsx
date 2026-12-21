@@ -17,9 +17,9 @@ import type { SheetAction } from '@/shared/components/action-sheet'
 import { AppRefreshControl } from '@/shared/components/app-refresh-control'
 import { ScreenMessage } from '@/shared/components/screen-message'
 import { Skeleton } from '@/shared/components/skeleton'
-import { PRICE_UNITS, WHOLE_PRICE_UNIT } from '@/shared/constants/price-units'
+import { priceUnitPhrase } from '@/shared/constants/price-units'
 import { useRefetchOnFocus } from '@/shared/hooks/use-refetch-on-focus'
-import { formatPrice } from '@/shared/utils/format-price'
+import { formatPrice, formatVat } from '@/shared/utils/format-price'
 
 import { ApiError } from '@/lib/api/api-error'
 
@@ -105,7 +105,7 @@ export function AdDetailScreen({ id, view, onSwitchToOwnerView }: AdDetailScreen
   const hasViewStats = isPublished || ad.status === 'ARCHIVED' || ad.status === 'EXPIRED'
   const isHighlighted = isPriceHighlighted(ad)
   const badge = getActiveBadge(ad)
-  const unitLabel = ad.price && ad.unit !== WHOLE_PRICE_UNIT ? PRICE_UNITS[ad.unit] : undefined
+  const unitLabel = ad.price ? priceUnitPhrase(ad.unit) : ''
 
   const changeStatus = (action: OwnerStatusAction | 'draft') =>
     ownerActions.changeStatus(action, { onSuccess: () => view === 'public' && onSwitchToOwnerView() })
@@ -180,14 +180,15 @@ export function AdDetailScreen({ id, view, onSwitchToOwnerView }: AdDetailScreen
               isHighlighted ? 'overflow-hidden rounded bg-amber-200 px-1.5 dark:text-neutral-900' : ''
             }`}
           >
-            {formatPrice(ad.price)}
+            {formatPrice(ad.price, ad.priceFrom)}
+            {ad.vatIncluded != null && ' ' + formatVat(ad.vatIncluded)}
           </Text>
-          {unitLabel && <Text className='text-sm text-gray-500'>за {unitLabel.toLowerCase()}</Text>}
+          {unitLabel && <Text className='text-sm text-gray-500'>{unitLabel}</Text>}
         </View>
 
         {!isOwner && (
           <View className='mb-8'>
-            <AdContactButtons adId={ad.id} />
+            <AdContactButtons hasPhone={ad.hasPhone} adId={ad.id} />
           </View>
         )}
 

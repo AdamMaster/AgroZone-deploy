@@ -5,22 +5,17 @@ import { Heading } from '@/components/ui'
 
 import { formatPriceWithUnit } from '@/shared/utils'
 
-import { useAddFavorite, useRemoveFavorite } from '../hooks'
-import { type AdCardData, IAd } from '../types/ad.types'
-import { FavoriteButton } from './favorite-button'
+import { useRemoveFavorite } from '../hooks'
+import { type AdCardData } from '../types/ad.types'
 import { AdPhoto } from './ad-photo'
+import { FavoriteButton } from './favorite-button'
 
 interface AdFavoriteCardProps {
   favorite: AdCardData
 }
 
 export const AdFavoriteCard = ({ favorite }: AdFavoriteCardProps) => {
-  const { isAddingFavorite } = useAddFavorite()
   const { removeFavorite, isRemovingFavorite } = useRemoveFavorite()
-
-  const onClickFavorite = (id: string) => {
-    removeFavorite(id)
-  }
 
   return (
     <div className='flex max-w-122 gap-2.5 sm:gap-4'>
@@ -55,7 +50,7 @@ export const AdFavoriteCard = ({ favorite }: AdFavoriteCardProps) => {
           />
         </div>
         <p className='text-[16px] font-bold sm:mb-3 sm:text-lg'>
-          {formatPriceWithUnit(favorite.price, favorite.unit)}
+          {formatPriceWithUnit(favorite.price, favorite.unit, favorite.vatIncluded, favorite.priceFrom)}
         </p>
         <p className='text-[13px] text-gray-500'>{favorite.address}</p>
       </div>

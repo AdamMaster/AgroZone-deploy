@@ -1,7 +1,9 @@
+import { categoryPriceUnits } from './price-units'
+import { catalogFeatures } from './catalog-features'
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import { PrismaService } from '@/prisma/prisma.service'
-import { CategoryFeature } from '@/generated/prisma/client'
+import { CategoryFeature, CategoryStatus } from '@/generated/prisma/client'
 import { EmbeddingsService } from '@/libs/embeddings/embeddings.service'
 import { TtlCache } from '@/libs/common/utils/ttl-cache.util'
 import { computeTermScore } from './utils/semantic-search.util'
@@ -47,6 +49,11 @@ export interface CategoryWithChildren {
   path: string[]
   fullPath: string
   priceUnits: string[]
+  status: CategoryStatus
+  isSelectable: boolean
+  version: number
+  redirectToCategoryId: string | null
+  aliases: string[]
   // description сюда намеренно НЕ включён — см. подробный комментарий у
   // findAll() и findMetaByFullPath() ниже. Раньше поле было здесь и
   // раздувало ответ примерно на ~1МБ несжатого RSC-payload на КАЖДОЙ
@@ -121,7 +128,7 @@ export class CategoriesService implements OnModuleInit {
   async reloadTermCache(): Promise<void> {
     const terms = await this.prisma.categoryTerm.findMany({
       // Только листовые категории — см. searchBySemantic ниже, почему.
-      where: { category: { children: { none: {} } } },
+      where: { category: { status: CategoryStatus.ACTIVE, isSelectable: true, children: { none: {} } } },
       select: {
         term: true,
         embedding: true,
@@ -188,7 +195,12 @@ export class CategoriesService implements OnModuleInit {
         sortOrder: true,
         path: true,
         fullPath: true,
-        priceUnits: true
+        priceUnits: true,
+        status: true,
+        isSelectable: true,
+        version: true,
+        redirectToCategoryId: true,
+        aliases: true
       }
     })
 
@@ -220,7 +232,12 @@ export class CategoriesService implements OnModuleInit {
         sortOrder: cat.sortOrder,
         path: cat.path,
         fullPath: cat.fullPath,
-        priceUnits: cat.priceUnits,
+        priceUnits: categoryPriceUnits(cat.id, cat.priceUnits),
+        status: cat.status,
+        isSelectable: cat.isSelectable,
+        version: cat.version,
+        redirectToCategoryId: cat.redirectToCategoryId,
+        aliases: cat.aliases,
         children: build(cat.id)
       }))
     }
@@ -248,10 +265,11 @@ export class CategoriesService implements OnModuleInit {
   // листовую — см. вызывающий код: Filter, CategoryCascader, AdForm,
   // модерация, страница объявления).
   async getFeatures(categoryId: string): Promise<CategoryFeature[]> {
-    return this.prisma.categoryFeature.findMany({
+    const fields = await this.prisma.categoryFeature.findMany({
       where: { categoryId },
       orderBy: [{ sortOrder: 'asc' }]
     })
+    return catalogFeatures(categoryId, fields)
   }
 
   async getCategoryPath(categoryId: string): Promise<string[]> {

@@ -26,9 +26,12 @@ export interface AdSeller {
 // (владельцу, в любом статусе). Описаны только поля, которые использует
 // приложение.
 export interface AdDetail {
+  hasPhone?: boolean
   id: string
   title: string
   description: string
+  priceFrom?: boolean
+  vatIncluded?: boolean | null
   price: number | null
   unit: string
   address: string

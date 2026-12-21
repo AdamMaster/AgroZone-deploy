@@ -1,10 +1,12 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
+import type { Server } from 'node:http'
 
 import { AuthGuard } from '@/auth/guards/auth.guard'
 import { SiteSettingsService } from '@/site-settings/site-settings.service'
 import { UserService } from '@/user/user.service'
+import { createHttpAuthFixture, type HttpTestPrincipal } from '../../test/fixtures/http-auth'
 
 import { SellerRatingsEnabledGuard } from './guards/seller-ratings-enabled.guard'
 import { SellerReviewReportsService } from './seller-review-reports.service'
@@ -18,15 +20,14 @@ const REVIEW_ID = '1798edb5-4e5a-4a6b-9c7d-8e9f0a1b2c3d'
 // проверяем то, что видно снаружи — какие ручки закрыты флагом и кому
 // нужна авторизация.
 describe('Контроллеры отзывов о продавцах (HTTP)', () => {
-  let app: INestApplication
+  let app: INestApplication<Server>
   let sellerReviewsService: Record<string, jest.Mock>
   let reportsService: { report: jest.Mock }
   let siteSettingsService: { getFlags: jest.Mock }
-  // Авторизация имитируется заголовком: настоящая сессия в тесте не нужна.
-  let signedInUserId: string | undefined
+  let signedIn: HttpTestPrincipal | undefined
 
   beforeEach(async () => {
-    signedInUserId = undefined
+    signedIn = undefined
     sellerReviewsService = {
       findForSeller: jest.fn().mockResolvedValue({ items: [], nextCursor: null, rating: { average: null, count: 0 } }),
       findMine: jest.fn().mockResolvedValue({ review: null, eligibility: { canReview: false } }),
@@ -38,6 +39,7 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
     reportsService = { report: jest.fn().mockResolvedValue(undefined) }
     siteSettingsService = { getFlags: jest.fn().mockResolvedValue({ sellerRatings: true }) }
 
+    const auth = createHttpAuthFixture(() => signedIn)
     const moduleRef = await Test.createTestingModule({
       controllers: [UserReviewsController, SellerReviewsController],
       providers: [
@@ -46,16 +48,13 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
         { provide: SellerReviewsService, useValue: sellerReviewsService },
         { provide: SellerReviewReportsService, useValue: reportsService },
         { provide: SiteSettingsService, useValue: siteSettingsService },
-        { provide: UserService, useValue: { findById: jest.fn().mockResolvedValue({ id: 'user', deletedAt: null }) } }
+        { provide: UserService, useValue: auth.userService }
       ]
     }).compile()
 
-    app = moduleRef.createNestApplication()
+    app = moduleRef.createNestApplication<INestApplication<Server>>()
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
-    app.use((req: { session?: { userId: string } }, _res: unknown, next: () => void) => {
-      if (signedInUserId) req.session = { userId: signedInUserId }
-      next()
-    })
+    auth.install(app)
     await app.init()
   })
 
@@ -101,8 +100,19 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
       expect(response.status).toBe(401)
     })
 
+    it('устаревшая сессия после смены пароля получает 401 и не создаёт отзыв', async () => {
+      signedIn = { id: 'user', sessionVersion: 3, issuedSessionVersion: 2 }
+
+      const response = await request(app.getHttpServer())
+        .post(`/users/${SELLER_ID}/reviews`)
+        .send({ rating: 5, text: 'Хорошо' })
+
+      expect(response.status).toBe(401)
+      expect(sellerReviewsService.create).not.toHaveBeenCalled()
+    })
+
     it('вошедший пользователь создаёт отзыв: id берётся из сессии, продавец — из адреса', async () => {
-      signedInUserId = 'user'
+      signedIn = { id: 'user' }
 
       const response = await request(app.getHttpServer())
         .post(`/users/${SELLER_ID}/reviews`)
@@ -121,7 +131,7 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
       ['лишнее поле: попытка подставить вес', { rating: 5, weight: 100 }],
       ['лишнее поле: попытка подставить тип контакта', { rating: 5, contactType: 'DEAL_CONFIRMED' }]
     ])('создание с некорректным телом (%s) — 400', async (_name, body) => {
-      signedInUserId = 'user'
+      signedIn = { id: 'user' }
 
       const response = await request(app.getHttpServer()).post(`/users/${SELLER_ID}/reviews`).send(body)
 
@@ -136,7 +146,7 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
     })
 
     it('удаление отвечает 204 без тела', async () => {
-      signedInUserId = 'user'
+      signedIn = { id: 'user' }
 
       const response = await request(app.getHttpServer()).delete(`/seller-reviews/${REVIEW_ID}`)
 
@@ -145,7 +155,7 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
     })
 
     it('ответ продавца передаёт текст и id пользователя из сессии', async () => {
-      signedInUserId = 'user'
+      signedIn = { id: 'user' }
 
       await request(app.getHttpServer()).put(`/seller-reviews/${REVIEW_ID}/reply`).send({ text: 'Спасибо' })
 
@@ -153,7 +163,7 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
     })
 
     it('жалоба: id пользователя из сессии, ответ 204 без тела', async () => {
-      signedInUserId = 'user'
+      signedIn = { id: 'user' }
 
       const response = await request(app.getHttpServer())
         .post(`/seller-reviews/${REVIEW_ID}/reports`)
@@ -172,7 +182,7 @@ describe('Контроллеры отзывов о продавцах (HTTP)', (
       ['слишком длинный комментарий', { reason: 'FAKE', comment: 'я'.repeat(1001) }],
       ['лишнее поле', { reason: 'FAKE', status: 'ACCEPTED' }]
     ])('жалоба с некорректным телом (%s) — 400', async (_name, body) => {
-      signedInUserId = 'user'
+      signedIn = { id: 'user' }
 
       const response = await request(app.getHttpServer()).post(`/seller-reviews/${REVIEW_ID}/reports`).send(body)
 

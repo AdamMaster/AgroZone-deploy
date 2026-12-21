@@ -3,6 +3,7 @@ import type { CategoryFeature } from '@/features/categories/types/category.types
 import { PRICE_UNITS_SHORT, WHOLE_PRICE_UNIT } from '@/shared/constants/price-units'
 import { SELLER_TYPE_LABELS } from '@/shared/constants/seller-types'
 import { formatRubles } from '@/shared/utils/format-price'
+import { normalizeUnit } from '@/shared/utils/unit-conversion'
 
 import type { CatalogFilters, LocationOption } from '../types/filter.types'
 import {
@@ -13,7 +14,9 @@ import {
   hasOrigin,
   withFeatureValue
 } from './catalog-filters'
+import { readFeatureFilterValue } from './feature-filter-keys'
 import { findLocationOption } from './locations'
+import { VAT_OPTIONS, isVatSelected, toggleVatFilter } from './vat-filter'
 
 interface FilterChip {
   key: string
@@ -44,6 +47,16 @@ export function buildFilterChips(
     chips.push({ key: 'price', label: priceLabel(filters), without: without(CLEARED_PRICE) })
   }
 
+  for (const option of VAT_OPTIONS) {
+    if (isVatSelected(filters.vat, option.value)) {
+      chips.push({
+        key: 'vat:' + option.value,
+        label: option.label,
+        without: without({ vat: toggleVatFilter(filters.vat, option.value) })
+      })
+    }
+  }
+
   if (filters.sellerType) {
     chips.push({
       key: 'sellerType',
@@ -68,11 +81,11 @@ export function buildFilterChips(
   }
 
   for (const feature of features) {
-    const value = filters.features[feature.name]
+    const value = readFeatureFilterValue(filters.features, feature)
     if (value === undefined) continue
 
     const withoutValue = (next: typeof value | undefined) =>
-      without({ features: withFeatureValue(filters.features, feature.name, next) })
+      without({ features: withFeatureValue(filters.features, feature.name, next, feature.legacyKeys) })
 
     if (Array.isArray(value)) {
       // Отдельный чип на каждый вариант: можно снять один, не трогая
@@ -95,7 +108,9 @@ export function buildFilterChips(
     const { min, max } = value
     if (min === undefined && max === undefined) continue
 
-    const unit = feature.units?.[0] ? ` ${feature.units[0]}` : ''
+    const requestedUnit = value.unit && normalizeUnit(value.unit, feature.unitAliases)
+    const selectedUnit = requestedUnit && feature.units?.includes(requestedUnit) ? requestedUnit : feature.units?.[0]
+    const unit = selectedUnit ? ` ${selectedUnit}` : ''
     const range =
       min !== undefined && max !== undefined
         ? `${min}–${max}${unit}`

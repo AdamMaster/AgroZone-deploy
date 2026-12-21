@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { PRICE_UNITS_SHORT } from '@/shared/constants/units'
 import { USER_TYPE_LABELS } from '@/shared/constants/user-types'
 import { formatPrice } from '@/shared/utils'
+import { normalizeUnit } from '@/shared/utils/unit-conversion'
 
 import { UserType } from '../../auth/types'
 import { useCategoryFeatures } from '../../categories/hooks/use-category-features'
@@ -12,6 +13,8 @@ import { useCurrentCategory } from '../../categories/hooks/use-current-category'
 import { ICategory } from '../../categories/types'
 import { useCatalogFilters } from '../hooks/use-catalog-filters'
 import { useLocations } from '../hooks/use-locations'
+import { readFeatureFilterValue } from '../utils/feature-filter-keys'
+import { VAT_OPTIONS, isVatSelected, toggleVatFilter } from '../utils/vat-filter'
 
 interface ActiveFilterChipsProps {
   categories: ICategory[]
@@ -65,6 +68,16 @@ export const ActiveFilterChips = ({ categories, filters }: ActiveFilterChipsProp
     })
   }
 
+  for (const option of VAT_OPTIONS) {
+    if (isVatSelected(filters.vat, option.value)) {
+      chips.push({
+        key: 'vat:' + option.value,
+        label: option.label,
+        onRemove: () => filters.update({ vat: toggleVatFilter(filters.vat, option.value) })
+      })
+    }
+  }
+
   if (filters.sellerType) {
     chips.push({
       key: 'sellerType',
@@ -106,7 +119,7 @@ export const ActiveFilterChips = ({ categories, filters }: ActiveFilterChipsProp
   }
 
   for (const feature of categoryFeatures) {
-    const value = filters.features[feature.name]
+    const value = readFeatureFilterValue(filters.features, feature)
 
     if (value === undefined) continue
 
@@ -120,7 +133,7 @@ export const ActiveFilterChips = ({ categories, filters }: ActiveFilterChipsProp
           label: `${feature.label}: ${option}`,
           onRemove: () => {
             const next = value.filter(v => v !== option)
-            filters.setFeatureValue(feature.name, next.length ? next : undefined)
+            filters.setFeatureValue(feature.name, next.length ? next : undefined, feature.legacyKeys)
           }
         })
       }
@@ -134,7 +147,7 @@ export const ActiveFilterChips = ({ categories, filters }: ActiveFilterChipsProp
       chips.push({
         key: `feature:${feature.name}`,
         label: feature.label,
-        onRemove: () => filters.setFeatureValue(feature.name, undefined)
+        onRemove: () => filters.setFeatureValue(feature.name, undefined, feature.legacyKeys)
       })
 
       continue
@@ -144,10 +157,9 @@ export const ActiveFilterChips = ({ categories, filters }: ActiveFilterChipsProp
 
     if (min === undefined && max === undefined) continue
 
-    // Каноническая единица — то же обоснование, что и в NumberRangeField
-    // (filter-feature-field.tsx): значение хранится и фильтруется именно в
-    // ней, так что чип должен показывать её же, а не выдумывать другую.
-    const unit = feature.units?.[0] ? ` ${feature.units[0]}` : ''
+    const requestedUnit = value.unit && normalizeUnit(value.unit, feature.unitAliases)
+    const selectedUnit = requestedUnit && feature.units?.includes(requestedUnit) ? requestedUnit : feature.units?.[0]
+    const unit = selectedUnit ? ` ${selectedUnit}` : ''
 
     const rangeLabel =
       min !== undefined && max !== undefined
@@ -159,7 +171,7 @@ export const ActiveFilterChips = ({ categories, filters }: ActiveFilterChipsProp
     chips.push({
       key: `feature:${feature.name}`,
       label: `${feature.label}: ${rangeLabel}`,
-      onRemove: () => filters.setFeatureValue(feature.name, undefined)
+      onRemove: () => filters.setFeatureValue(feature.name, undefined, feature.legacyKeys)
     })
   }
 

@@ -9,7 +9,7 @@ import { formatPhoneNumber } from '@/shared/utils'
 import { useMyAd, useUpdateAd, useUpdateAndPublishAd } from '../hooks'
 import { useSaveDraft } from '../hooks/use-save-draft-ad'
 import { TypeCreateAdSchema } from '../schemes'
-import { ICategory, ICategoryFeature } from '../types/ad.types'
+import { ICategory } from '../types/ad.types'
 import { appendImageFields } from '../utils/append-image-fields'
 import { buildAdFormData } from '../utils/build-ad-form-data'
 import { AdForm } from './ad-form'
@@ -35,6 +35,9 @@ export const AdEdit = ({ id, categories }: AdEditProps) => {
   const initialData: TypeCreateAdSchema = {
     title: ad.title,
     description: ad.description,
+    unit: ad.unit ?? 'ITEM',
+    priceFrom: ad.priceFrom ?? false,
+    vatIncluded: ad.vatIncluded,
     price: ad.price?.toString(),
     categoryId: ad.categoryId,
     address: ad.address,
@@ -50,7 +53,7 @@ export const AdEdit = ({ id, categories }: AdEditProps) => {
     // B2 в ROADMAP.md, ad.types.ts).
     phone: formatPhoneNumber(ad.phone ?? ''),
     images: ad.images,
-    categoryFeatures: (ad.features as ICategoryFeature) || {}
+    categoryFeatures: ad.features ?? {}
   }
 
   // Опубликованное и отклонённое объявление после сохранения само уходит на

@@ -61,13 +61,13 @@ export const AdCard = ({ ad }: AdCardProps) => {
         <Heading
           level={2}
           as='h3'
-          className='hover:text-primary mb-0.5 line-clamp-2 w-fit pr-6 text-sm leading-snug font-medium transition-colors sm:text-base'
+          className='hover:text-primary line-clamp-2 w-fit pr-6 text-sm leading-tight font-medium transition-colors sm:text-base'
         >
           <Link href={`/ads/${ad.id}`}>{ad.title}</Link>
         </Heading>
         <p>
           <strong className={cn(isPriceHighlighted && AD_PRICE_HIGHLIGHT_CLASS)}>
-            {formatPriceWithUnit(ad.price, ad.unit)}
+            {formatPriceWithUnit(ad.price, ad.unit, ad.vatIncluded, ad.priceFrom)}
           </strong>
         </p>
         <address className='line-clamp-2 text-[12px] leading-4 not-italic sm:text-[13px]'>

@@ -1,6 +1,7 @@
 import { View } from 'react-native'
 
 import { isLeafCategory, useFilterableFeatures } from '@/features/categories/hooks/use-category-features'
+import { readFeatureFilterValue } from '../lib/feature-filter-keys'
 import type { Category } from '@/features/categories/types/category.types'
 
 import { getEffectivePriceUnits } from '../lib/price-units'
@@ -10,11 +11,12 @@ import { FeatureFilterField } from './feature-filter-field'
 import { LocationFilterSection } from './location-filter-section'
 import { PriceRangeFilter } from './price-range-filter'
 import { SellerTypeFilter } from './seller-type-filter'
+import { VatFilterSection } from './vat-filter-section'
 
 interface FilterFormProps {
   draft: CatalogFilters
   onPatch: (patch: Partial<CatalogFilters>) => void
-  onFeatureChange: (name: string, value: FeatureFilterValue | undefined) => void
+  onFeatureChange: (name: string, value: FeatureFilterValue | undefined, legacyKeys?: readonly string[]) => void
   // Категория текущей выдачи; нет — главная или весь каталог.
   category: Category | undefined
   roots: readonly Category[]
@@ -44,6 +46,7 @@ export function FilterForm({
       onChange={onPatch}
     />
   )
+  const vat = <VatFilterSection value={draft.vat} onChange={vat => onPatch({ vat })} />
   const location = <LocationFilterSection value={draft} onChange={onPatch} />
 
   if (!category) {
@@ -51,6 +54,7 @@ export function FilterForm({
       <View className='gap-6'>
         <CategoryPicker categories={roots} selected={pendingCategory} onSelect={onSelectCategory} />
         {price}
+        {vat}
         {location}
       </View>
     )
@@ -59,6 +63,7 @@ export function FilterForm({
   return (
     <View className='gap-6'>
       {price}
+      {vat}
       {!isLeafCategory(category) && (
         <CategoryPicker categories={category.children ?? []} selected={pendingCategory} onSelect={onSelectCategory} />
       )}
@@ -68,8 +73,8 @@ export function FilterForm({
         <FeatureFilterField
           key={feature.id}
           feature={feature}
-          value={draft.features[feature.name]}
-          onChange={value => onFeatureChange(feature.name, value)}
+          value={readFeatureFilterValue(draft.features, feature)}
+          onChange={value => onFeatureChange(feature.name, value, feature.legacyKeys)}
         />
       ))}
     </View>

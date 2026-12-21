@@ -8,9 +8,10 @@ interface CheckboxProps {
   label: ReactNode
   accessibilityLabel: string
   error?: string
+  compact?: boolean
 }
 
-export function Checkbox({ checked, onChange, label, accessibilityLabel, error }: CheckboxProps) {
+export function Checkbox({ checked, onChange, label, accessibilityLabel, error, compact = false }: CheckboxProps) {
   return (
     <View className='gap-1.5'>
       <Pressable
@@ -18,19 +19,19 @@ export function Checkbox({ checked, onChange, label, accessibilityLabel, error }
         accessibilityState={{ checked }}
         accessibilityLabel={accessibilityLabel}
         onPress={() => onChange(!checked)}
-        className='flex-row items-start gap-3'
+        className={compact ? 'flex-row items-center gap-2' : 'flex-row items-start gap-3'}
         hitSlop={4}
       >
         <View
-          className={`mt-0.5 size-5 items-center justify-center rounded-md border ${
+          className={`${compact ? 'size-4' : 'mt-0.5 size-5'} items-center justify-center rounded-md border ${
             checked ? 'border-primary bg-primary' : error ? 'border-destructive' : 'border-border'
           }`}
         >
           {checked && <Text className='text-xs font-bold text-white'>✓</Text>}
         </View>
-        <View className='flex-1'>{label}</View>
+        <View className={compact ? 'shrink-0' : 'flex-1'}>{label}</View>
       </Pressable>
-      {error && <Text className='text-sm text-destructive'>{error}</Text>}
+      {error && <Text className='text-destructive text-sm'>{error}</Text>}
     </View>
   )
 }

@@ -1,3 +1,9 @@
+import { canSelectCategory } from '@/categories/category-selection'
+import { recordMeasurementUnits } from '@/categories/measurement-units'
+import { normalizeFeatureKeys } from '@/categories/feature-keys'
+import { categoryPriceUnits } from '@/categories/price-units'
+import { filterOptions } from '@/categories/catalog-features'
+import { featureRangeErrors, saleQuantityError } from '@/categories/feature-range'
 import {
   BadRequestException,
   ConflictException,
@@ -23,7 +29,7 @@ import { AdStatus, FeatureType, PriceUnit, Prisma } from '@/generated/prisma/cli
 import { AdBumpStatus, AdServicePurchaseStatus } from '@/generated/prisma/enums'
 import { UpdateAdDto } from './dto/update-ad.dto'
 import { AdStateMachineService } from './ad-state-machine.service'
-import { AdsSortBy, FindAdsQueryDto } from './dto/find-ads-query.dto'
+import { AdsSortBy, FindAdsQueryDto, VatFilter } from './dto/find-ads-query.dto'
 import { FindMyAdsQueryDto } from './dto/find-my-ads-query.dto'
 import { FindUserAdsAdminQueryDto } from './dto/find-user-ads-admin-query.dto'
 import { AdminSetAdExpirationDto } from './dto/admin-set-ad-expiration.dto'
@@ -31,6 +37,8 @@ import { AdminSetAdCategoryDto } from './dto/admin-set-ad-category.dto'
 import { GeocodeService, GeoPoint } from './geocode.service'
 import { hasCoordinates } from './utils/has-coordinates.util'
 import { getMissingPublishFields } from './utils/get-missing-publish-fields.util'
+import { adPricePatch, toStoredAdPrice } from './utils/ad-price.util'
+import { numericFeatureFilter } from './utils/numeric-feature-filter.util'
 import { reconcileCategoryFeatures } from './utils/reconcile-category-features.util'
 import { CategoriesService } from '@/categories/categories.service'
 import { randomBytes } from 'crypto'
@@ -168,29 +176,15 @@ export class AdsService {
       throw new NotFoundException('Пользователь не найден')
     }
 
-    let phone = createAdDto.phone ? normalizePhone(createAdDto.phone) : null
+    const phone = createAdDto.phone ? normalizePhone(createAdDto.phone) : ''
+    if (createAdDto.phone && !phone) throw new BadRequestException('Некорректный номер телефона')
 
-    if (!phone) {
-      // Как и в saveDraft() — если основного номера нет, но хотя бы один
-      // номер привязан, используем его, а не считаем, что номера нет
-      // вовсе (см. обсуждение — UserService.confirmAddPhone раньше мог
-      // добавить номер без isPrimary).
-      phone = user.phones.find(p => p.isPrimary)?.phone ?? user.phones[0]?.phone ?? null
-    }
-
-    if (!phone) {
-      throw new BadRequestException('Укажите номер телефона для связи')
-    }
-
-    if (!/^\d{10,15}$/.test(phone)) {
-      throw new BadRequestException('Некорректный номер телефона')
-    }
-
+    const normalizedFeatures = await this.assertFeatureRanges(createAdDto.categoryId, createAdDto.features)
     const categoryPath = await this.categoriesService.getCategoryPath(createAdDto.categoryId)
 
     const unit = createAdDto.unit ?? PriceUnit.ITEM
 
-    await this.assertUnitAllowedForCategory(createAdDto.categoryId, unit)
+    await this.assertUnitAllowedForCategory(createAdDto.categoryId, unit, true)
 
     const slug = `${this.buildSlugBase(createAdDto.title)}-${randomBytes(3).toString('hex')}`
     const seoPath = this.categoriesService.buildSeoPath(categoryPath, slug)
@@ -198,7 +192,8 @@ export class AdsService {
     // existingImages у нового объявления игнорируем: «оставленных» фото у него
     // быть не может, а принять с клиента готовые ссылки значило бы дать вписать
     // в объявление произвольный (в том числе чужой) файл.
-    const { existingImages, price, features, ...restDto } = createAdDto
+    const { existingImages, price, features: _features, ...restDto } = createAdDto
+    const storedPrice = toStoredAdPrice(price)
 
     const point = await this.resolvePoint(createAdDto.address, createAdDto.lat, createAdDto.lng)
 
@@ -207,8 +202,9 @@ export class AdsService {
         data: {
           ...restDto,
           ...point,
-          phone,
-          price: price !== undefined && price !== null ? BigInt(Math.round(price)) : null,
+          phone: phone ?? '',
+          priceFrom: Boolean(storedPrice && restDto.priceFrom),
+          price: storedPrice,
           unit,
           images,
           userId,
@@ -216,7 +212,7 @@ export class AdsService {
           categoryPath,
           seoPath,
           slug,
-          features: (features ?? {}) as Prisma.InputJsonValue
+          features: (normalizedFeatures ?? {}) as Prisma.InputJsonValue
         }
       })
     )
@@ -331,6 +327,12 @@ export class AdsService {
           ? Prisma.sql`ads.region ~* ${buildRegionMatchPattern(federalCityRegionName)}`
           : Prisma.sql`ads.locality_fias_id = ${query.localityFiasId}`
       )
+    }
+
+    if (query.vat === VatFilter.SPECIFIED) {
+      conditions.push(Prisma.sql`ads.vat_included IS NOT NULL`)
+    } else if (query.vat === VatFilter.INCLUDED || query.vat === VatFilter.EXCLUDED) {
+      conditions.push(Prisma.sql`ads.vat_included = ${query.vat === VatFilter.INCLUDED}`)
     }
 
     if (query.unit && (query.minPrice !== undefined || query.maxPrice !== undefined)) {
@@ -640,15 +642,14 @@ export class AdsService {
 
     const requested = parsed as Record<string, unknown>
 
-    const definitions = await this.prisma.categoryFeature.findMany({
-      where: { categoryId, filterable: true }
-    })
+    const definitions = await this.categoriesService.getFeatures(categoryId)
 
+    // Сохраняем обработку старых ссылок с фильтрами, скрытыми из новой формы.
     const byName = new Map(definitions.map(definition => [definition.name, definition]))
 
     const conditions: Prisma.Sql[] = []
 
-    for (const [key, value] of Object.entries(requested)) {
+    for (const [key, value] of Object.entries(normalizeFeatureKeys(requested, definitions))) {
       const definition = byName.get(key)
 
       if (!definition) continue
@@ -657,41 +658,8 @@ export class AdsService {
         case FeatureType.NUMBER: {
           if (typeof value !== 'object' || value === null || Array.isArray(value)) break
 
-          const { min, max } = value as { min?: unknown; max?: unknown }
-
-          // Раньше у NUMBER-фичи всегда было одно число, и ->>'ключ' сразу
-          // доставало его текстом. Теперь так тоже бывает (обычные числовые
-          // характеристики), но у "калибра" (см. CaliberInput в
-          // dynamic-field.tsx) продавец может перечислить сразу НЕСКОЛЬКО
-          // значений — они хранятся JSON-массивом строк вида "45+", "55+".
-          // Оборачиваем скаляр в одноэлементный массив перед разбором, чтобы
-          // один и тот же запрос обрабатывал оба формата и уже
-          // опубликованные объявления с одним числом не переставали
-          // попадать под фильтр после этой доработки.
-          const arrayOrScalar = Prisma.sql`(CASE WHEN jsonb_typeof(ads.features->${key}) = 'array' THEN ads.features->${key} ELSE jsonb_build_array(ads.features->${key}) END)`
-
-          // "+" на конце значения — не часть числа, а отметка "и выше"
-          // (продавец пишет "65+"), отбрасываем её перед приведением к
-          // numeric. "Грязные" исторические значения (не число вообще)
-          // по-прежнему отсеиваются регуляркой, чтобы битое значение у
-          // одного объявления не роняло весь запрос ошибкой каста.
-          const numericElement = Prisma.sql`regexp_replace(elem.value, '\\+$', '')`
-          const numericGuard = Prisma.sql`${numericElement} ~ '^-?[0-9]+(\\.[0-9]+)?$'`
-
-          if (typeof min === 'number' && Number.isFinite(min)) {
-            conditions.push(Prisma.sql`EXISTS (
-              SELECT 1 FROM jsonb_array_elements_text(${arrayOrScalar}) AS elem(value)
-              WHERE ${numericGuard} AND ${numericElement}::numeric >= ${min}
-            )`)
-          }
-
-          if (typeof max === 'number' && Number.isFinite(max)) {
-            conditions.push(Prisma.sql`EXISTS (
-              SELECT 1 FROM jsonb_array_elements_text(${arrayOrScalar}) AS elem(value)
-              WHERE ${numericGuard} AND ${numericElement}::numeric <= ${max}
-            )`)
-          }
-
+          const condition = numericFeatureFilter(key, definition.units, value)
+          if (condition) conditions.push(condition)
           break
         }
 
@@ -705,7 +673,7 @@ export class AdsService {
           if (!Array.isArray(value) || !value.length) break
 
           const allowedOptions = Array.isArray(definition.options) ? (definition.options as string[]) : []
-          const values = value.filter((v): v is string => typeof v === 'string' && allowedOptions.includes(v))
+          const values = filterOptions(key, value, allowedOptions)
 
           if (!values.length) break
 
@@ -717,11 +685,11 @@ export class AdsService {
           if (!Array.isArray(value) || !value.length) break
 
           const allowedOptions = Array.isArray(definition.options) ? (definition.options as string[]) : []
-          const values = value.filter((v): v is string => typeof v === 'string' && allowedOptions.includes(v))
+          const values = filterOptions(key, value, allowedOptions)
 
           if (!values.length) break
 
-          conditions.push(Prisma.sql`ads.features->${key} ?| ARRAY[${Prisma.join(values)}]::text[]`)
+          conditions.push(Prisma.sql`ads.features->${key}::text ?| ARRAY[${Prisma.join(values)}]::text[]`)
           break
         }
 
@@ -810,6 +778,8 @@ export class AdsService {
           slug: true,
           status: true,
           price: true,
+          priceFrom: true,
+          vatIncluded: true,
           unit: true,
           images: true,
           createdAt: true,
@@ -891,6 +861,7 @@ export class AdsService {
 
     return {
       ...rest,
+      hasPhone: Boolean(_phone),
       user: user ? await this.toPublicSeller(user) : null,
       isFavorite: userId ? (favorites?.length ?? 0) > 0 : false
     }
@@ -1264,6 +1235,18 @@ export class AdsService {
     return ad
   }
 
+  private async assertFeatureRanges(categoryId: string, values: unknown, previous?: unknown) {
+    if (!values || typeof values !== 'object' || Array.isArray(values)) return undefined
+    if (!Object.keys(values).length) return {}
+    const definitions = await this.categoriesService.getFeatures(categoryId)
+    const normalized = normalizeFeatureKeys(values as Record<string, unknown>, definitions)
+    const errors = featureRangeErrors(definitions, normalized, previous)
+    const saleError = saleQuantityError(categoryId, normalized, previous)
+    if (saleError) errors.push(saleError)
+    if (errors.length) throw new BadRequestException(errors)
+    return recordMeasurementUnits(normalized, definitions, previous)
+  }
+
   // Единица цены должна быть одной из разрешённых для выбранной категории
   // (Category.priceUnits) — иначе, например, объявление о продаже зерна можно
   // было бы случайно/специально опубликовать с ценой "за час". Категории без
@@ -1272,13 +1255,22 @@ export class AdsService {
   // Проверяется и при создании, и при сохранении черновика: из черновика
   // объявление уходит на модерацию (activate) без повторной проверки, так что
   // непроверенная единица в черновике обошла бы это правило.
-  private async assertUnitAllowedForCategory(categoryId: string, unit: PriceUnit) {
+  private async assertUnitAllowedForCategory(categoryId: string, unit: PriceUnit, selectingCategory = false) {
     const category = await this.prisma.category.findUnique({
       where: { id: categoryId },
-      select: { priceUnits: true }
+      select: { priceUnits: true, status: true, isSelectable: true }
     })
 
-    if (category?.priceUnits?.length && !category.priceUnits.includes(unit)) {
+    if (selectingCategory && !category) throw new NotFoundException('Категория не найдена')
+    if (selectingCategory && category && !canSelectCategory(category)) {
+      throw new BadRequestException('Категория недоступна для размещения новых объявлений')
+    }
+
+    if (
+      category &&
+      (category.priceUnits.length || unit === 'PIECE') &&
+      !categoryPriceUnits(categoryId, category.priceUnits).includes(unit)
+    ) {
       throw new BadRequestException('Выбранная единица измерения цены недоступна для этой категории')
     }
   }
@@ -1413,11 +1405,25 @@ export class AdsService {
       throw new NotFoundException('Объявление не найдено')
     }
 
-    const { existingImages, features, phone, ...rest } = updateAdDto
+    const { existingImages, features, phone, price, priceFrom, ...rest } = updateAdDto
+    const pricePatch = adPricePatch(ad, { price, priceFrom })
+    if ((rest.unit && rest.unit !== ad.unit) || (rest.categoryId && rest.categoryId !== ad.categoryId)) {
+      await this.assertUnitAllowedForCategory(
+        rest.categoryId ?? ad.categoryId,
+        rest.unit ?? ad.unit,
+        !!rest.categoryId && rest.categoryId !== ad.categoryId
+      )
+    }
+
+    const normalizedFeatures = await this.assertFeatureRanges(
+      rest.categoryId ?? ad.categoryId,
+      features ?? ad.features,
+      rest.categoryId && rest.categoryId !== ad.categoryId ? undefined : ad.features
+    )
 
     let normalizedPhone = phone
 
-    if (phone !== undefined) {
+    if (phone !== undefined && phone !== '') {
       normalizedPhone = normalizePhone(phone)
 
       if (!normalizedPhone) {
@@ -1457,6 +1463,7 @@ export class AdsService {
         where: { id },
         data: {
           ...rest,
+          ...pricePatch,
           ...point,
           status: nextStatus,
           rejectionReason: null,
@@ -1464,7 +1471,7 @@ export class AdsService {
           ...(normalizedPhone !== undefined && {
             phone: normalizedPhone
           }),
-          features: features ? (features as Prisma.InputJsonValue) : undefined
+          features: features ? (normalizedFeatures as Prisma.InputJsonValue) : undefined
         }
       })
     )
@@ -1487,6 +1494,7 @@ export class AdsService {
     const expiresAt = this.getExpirationDateFrom(now, 30)
 
     const status = this.adStateMachine.transition(ad.status, 'PUBLISH')
+    await this.assertFeatureRanges(ad.categoryId, ad.features, ad.features)
 
     const updated = await this.prisma.ad.update({
       where: { id },
@@ -1532,9 +1540,12 @@ export class AdsService {
       throw new BadRequestException('Опубликовать снова можно только истёкшее объявление')
     }
 
-    const normalizedPhone = updateDto?.phone !== undefined ? normalizePhone(updateDto.phone) : undefined
+    await this.assertFeatureRanges(ad.categoryId, ad.features, ad.features)
+    const normalizedPhone =
+      updateDto?.phone === '' ? '' : updateDto?.phone !== undefined ? normalizePhone(updateDto.phone) : undefined
+    const pricePatch = adPricePatch(ad, updateDto ?? {})
 
-    if (normalizedPhone !== undefined && !normalizedPhone) {
+    if (normalizedPhone !== undefined && normalizedPhone !== '' && !normalizedPhone) {
       throw new BadRequestException('Некорректный номер телефона')
     }
 
@@ -1542,7 +1553,9 @@ export class AdsService {
       updateDto &&
       ((updateDto.title !== undefined && updateDto.title !== ad.title) ||
         (updateDto.description !== undefined && updateDto.description !== ad.description) ||
-        (updateDto.price !== undefined && Number(updateDto.price) !== Number(ad.price)) ||
+        (pricePatch.price !== undefined && pricePatch.price !== ad.price) ||
+        (pricePatch.priceFrom !== undefined && pricePatch.priceFrom !== ad.priceFrom) ||
+        (updateDto.vatIncluded !== undefined && updateDto.vatIncluded !== ad.vatIncluded) ||
         (normalizedPhone !== undefined && normalizedPhone !== ad.phone))
 
     const now = new Date()
@@ -1559,7 +1572,8 @@ export class AdsService {
         ...(hasChanges && {
           title: updateDto?.title,
           description: updateDto?.description,
-          price: updateDto?.price !== undefined ? BigInt(Math.round(updateDto.price)) : undefined,
+          ...pricePatch,
+          vatIncluded: updateDto?.vatIncluded,
           ...(normalizedPhone !== undefined && {
             phone: normalizedPhone
           })
@@ -1707,6 +1721,8 @@ export class AdsService {
       }
     }
 
+    await this.assertFeatureRanges(ad.categoryId, ad.features, ad.features)
+
     // У черновика точки может не быть (адрес введён, а подсказка не выбрана):
     // определяем её до публикации, а не отправляем объявление «в океан».
     const needsPoint = ad.status === AdStatus.DRAFT && !hasCoordinates(ad.lat, ad.lng)
@@ -1755,13 +1771,17 @@ export class AdsService {
     // новый черновик и объявление, уходящее в черновики из другого статуса.
     if (existing?.status !== AdStatus.DRAFT) await this.assertDraftLimit(userId)
 
-    const unit = dto.unit ?? PriceUnit.ITEM
+    const previous = existing?.categoryId === dto.categoryId ? existing : null
+    const unit = dto.unit ?? previous?.unit ?? PriceUnit.ITEM
 
-    await this.assertUnitAllowedForCategory(dto.categoryId, unit)
+    const normalizedFeatures = await this.assertFeatureRanges(dto.categoryId, dto.features, previous?.features)
+    // Как при update, оставляем старую единицу только в исходной категории.
+    if (!previous || unit !== previous.unit) await this.assertUnitAllowedForCategory(dto.categoryId, unit, !previous)
 
-    const phone = await this.resolveDraftPhone(userId, dto.phone)
+    const phone = dto.phone === '' ? '' : await this.resolveDraftPhone(userId, dto.phone)
     const categoryPath = await this.categoriesService.getCategoryPath(dto.categoryId)
 
+    const storedPrice = toStoredAdPrice(dto.price)
     const fields = {
       title: dto.title,
       description: dto.description ?? '',
@@ -1769,13 +1789,15 @@ export class AdsService {
       phone,
       lat: dto.lat ?? 0,
       lng: dto.lng ?? 0,
-      price: dto.price === undefined ? null : BigInt(Math.round(dto.price)),
+      priceFrom: Boolean(storedPrice && (dto.priceFrom ?? existing?.priceFrom)),
+      vatIncluded: dto.vatIncluded,
+      price: storedPrice,
       unit,
       region: dto.region ?? null,
       regionIsoCode: dto.regionIsoCode ?? null,
       locality: dto.locality ?? null,
       localityFiasId: dto.localityFiasId ?? null,
-      features: (dto.features ?? {}) as Prisma.InputJsonValue,
+      features: (normalizedFeatures ?? {}) as Prisma.InputJsonValue,
       categoryId: dto.categoryId,
       categoryPath
     }
@@ -1836,7 +1858,7 @@ export class AdsService {
   }
 
   // Номер черновика: введённый, иначе основной (или первый) из профиля, иначе
-  // пусто — телефон проверит публикация. Колонка phone не допускает NULL,
+  // пусто — связь через чат. Колонка phone не допускает NULL,
   // поэтому «нет номера» хранится пустой строкой.
   private async resolveDraftPhone(userId: string, phone?: string): Promise<string> {
     if (phone) {
@@ -1920,6 +1942,8 @@ export class AdsService {
             id: true,
             title: true,
             price: true,
+            priceFrom: true,
+            vatIncluded: true,
             // Единица измерения цены: в избранном рендерится та же карточка,
             // что и в выдаче (AdFavoriteCard -> formatPriceWithUnit), и без
             // unit цена там осталась бы без «/т», «/кг» — то есть
@@ -2065,7 +2089,7 @@ export class AdsService {
 
     const category = await this.prisma.category.findUnique({
       where: { id: dto.categoryId },
-      select: { id: true, priceUnits: true, _count: { select: { children: true } } }
+      select: { id: true, priceUnits: true, status: true, isSelectable: true, _count: { select: { children: true } } }
     })
 
     if (!category) {
@@ -2076,9 +2100,14 @@ export class AdsService {
       throw new BadRequestException('Нельзя выбрать промежуточную категорию — нужна конечная (листовая)')
     }
 
-    const unit = dto.unit ?? category.priceUnits[0] ?? PriceUnit.ITEM
+    if (dto.categoryId !== ad.categoryId && !canSelectCategory(category)) {
+      throw new BadRequestException('Категория недоступна для размещения новых объявлений')
+    }
 
-    if (category.priceUnits.length && !category.priceUnits.includes(unit)) {
+    const priceUnits = categoryPriceUnits(category.id, category.priceUnits)
+    const unit = dto.unit ?? priceUnits[0] ?? PriceUnit.ITEM
+
+    if ((priceUnits.length || unit === 'PIECE') && !priceUnits.includes(unit)) {
       throw new BadRequestException('Выбранная единица измерения цены недоступна для этой категории')
     }
 
@@ -2089,8 +2118,15 @@ export class AdsService {
 
     const features =
       dto.features !== undefined
-        ? reconcileCategoryFeatures(dto.features, newCategoryFeatures, newCategoryFeatures)
+        ? reconcileCategoryFeatures(
+            normalizeFeatureKeys(dto.features, newCategoryFeatures),
+            newCategoryFeatures,
+            newCategoryFeatures
+          )
         : reconcileCategoryFeatures(ad.features as Record<string, unknown>, oldCategoryFeatures, newCategoryFeatures)
+
+    const errors = featureRangeErrors(newCategoryFeatures, features)
+    if (errors.length) throw new BadRequestException(errors)
 
     const categoryPath = await this.categoriesService.getCategoryPath(dto.categoryId)
     const seoPath = this.categoriesService.buildSeoPath(categoryPath, ad.slug)

@@ -1,9 +1,16 @@
-import { PrismaClient, FeatureType, PriceUnit, Prisma } from './generated/client'
+import { PrismaClient } from '../src/generated/prisma/client'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
-import { CATEGORIES_DATA, CategoryFeatureInput } from './data/categories'
+import {
+  CATEGORIES_DATA,
+  CATEGORY_VALIDATION_ISSUES,
+  type CategoryInput,
+  assertCategoriesValid,
+  slugifyCategoryName
+} from './data/categories'
 import { RU_CITIES_DATA } from './data/ru-cities'
-import slugify from 'slugify'
+import { categoryMetadata, seedCategoryRedirects, type ResolvedCategory } from './seed-category-metadata'
+import { seedCategoryFeatures } from './seed-category-features'
 
 const pool = new Pool({
   connectionString: process.env.POSTGRES_URI
@@ -14,67 +21,6 @@ const adapter = new PrismaPg(pool)
 const prisma = new PrismaClient({
   adapter
 })
-
-// Маппинг строковых единиц цены из категорий в Enum Prisma
-const PRICE_UNIT_MAP: Record<string, PriceUnit> = {
-  шт: PriceUnit.ITEM,
-  ITEM: PriceUnit.ITEM,
-  т: PriceUnit.TON,
-  TON: PriceUnit.TON,
-  кг: PriceUnit.KG,
-  KG: PriceUnit.KG,
-  л: PriceUnit.LITER,
-  LITER: PriceUnit.LITER,
-  'куб.м': PriceUnit.M3,
-  M3: PriceUnit.M3,
-  мешок: PriceUnit.BAG,
-  BAG: PriceUnit.BAG,
-  голова: PriceUnit.HEAD,
-  HEAD: PriceUnit.HEAD,
-  доза: PriceUnit.DOSE,
-  DOSE: PriceUnit.DOSE,
-  'пог. м': PriceUnit.RUNNING_METER,
-  RUNNING_METER: PriceUnit.RUNNING_METER,
-  га: PriceUnit.HA,
-  HA: PriceUnit.HA,
-  час: PriceUnit.HOUR,
-  HOUR: PriceUnit.HOUR
-}
-
-type CategoryInput = {
-  // Обязательный и стабильный — см. data/categories.ts, materializeCategories()
-  // проставляет его автоматически (хэш от пути названий), если не задан явно.
-  // Именно по нему матчим категорию при сидировании (см. upsertCategory) —
-  // переименование/перенос категории меняют name/slug/fullPath, но НЕ id,
-  // поэтому больше не создают дубль вместо обновления существующей строки.
-  id: string
-  name: string
-  description?: string
-  iconId?: string
-  code?: string
-  priceUnits?: string[]
-  sortOrder?: number
-  children?: CategoryInput[]
-  categoryFeatures?: (CategoryFeatureInput & {
-    description?: string
-  })[]
-}
-
-const featureTypeMap: Record<CategoryFeatureInput['type'], FeatureType> = {
-  TEXT: FeatureType.TEXT,
-  NUMBER: FeatureType.NUMBER,
-  BOOLEAN: FeatureType.BOOLEAN,
-  SELECT: FeatureType.SELECT,
-  MULTI_SELECT: FeatureType.MULTI_SELECT
-}
-
-function generateSlug(text: string) {
-  return slugify(text, {
-    lower: true,
-    strict: true,
-    locale: 'ru'
-  })
-}
 
 function generateCode(name: string) {
   return name
@@ -90,34 +36,20 @@ function buildCode(parentCode: string | null, name: string) {
   return parentCode ? `${parentCode}_${base}` : base
 }
 
-function mapPriceUnits(units?: string[]): PriceUnit[] {
-  if (!units || units.length === 0) return [PriceUnit.ITEM]
-  return units.map(u => PRICE_UNIT_MAP[u] || PriceUnit.ITEM)
-}
-
-// Сводит feature.unit/feature.units (в data/categories.ts это два разных,
-// необязательных поля — единица бывает задана либо как одна фиксированная
-// строка, либо как список вариантов на выбор) к одному массиву. Первый
-// элемент — каноническая единица (см. CategoryFeature.units в schema.prisma).
-function normalizeUnits(feature: CategoryFeatureInput & { description?: string }): string[] {
-  if (feature.units?.length) return feature.units
-  if (feature.unit) return [feature.unit]
-  return []
-}
-
 async function upsertCategory(
   data: CategoryInput,
+  resolved: Map<string, ResolvedCategory>,
   parentId: string | null = null,
   parentCode: string | null = null,
   parentPath: string[] = [],
   level = 0,
   defaultSortOrder = 0
 ) {
-  const slug = generateSlug(data.name)
+  const slug = slugifyCategoryName(data.name)
   const path = [...parentPath, slug]
   const fullPath = path.join('/')
   const code = data.code ?? buildCode(parentCode, data.name)
-  const priceUnits = mapPriceUnits(data.priceUnits)
+  const priceUnits = data.priceUnits
   const sortOrder = data.sortOrder ?? defaultSortOrder
 
   // 1. Ищем существующую категорию — ПО ID, а не по fullPath. fullPath
@@ -151,6 +83,7 @@ async function upsertCategory(
   }
 
   const categoryData = {
+    ...categoryMetadata(data),
     name: data.name,
     slug,
     path,
@@ -181,45 +114,15 @@ async function upsertCategory(
       })
     : await prisma.category.create({ data: { id: data.id, ...categoryData, description: data.description ?? null } })
 
-  // 2. Пересоздаем характеристики в транзакции
-  await prisma.$transaction([
-    prisma.categoryFeature.deleteMany({
-      where: { categoryId: category.id }
-    }),
-    ...(data.categoryFeatures?.length
-      ? [
-          prisma.categoryFeature.createMany({
-            data: data.categoryFeatures.map((feature, index) => ({
-              categoryId: category.id,
-              name: feature.name,
-              label: feature.label,
-              description: feature.description ?? null, // 👈 Добавлено
-              type: featureTypeMap[feature.type],
-              required: feature.required ?? false,
-              filterable: feature.filterable ?? true,
-              placeholder: feature.placeholder ?? null, // 👈 Добавлено
-              unit: feature.unit ?? null, // 👈 Добавлено
-              // Раньше units (список единиц на выбор, например ['кВт',
-              // 'л.с.'] у мощности) вообще не сохранялся — сохранялся
-              // только unit (одна фиксированная единица), из-за чего поля
-              // с несколькими вариантами единицы приходили на клиент без
-              // единицы измерения вообще (см. обсуждение с пользователем
-              // про поле "Мощность"). normalizeUnits сводит оба случая к
-              // одному массиву — первый элемент считается канонической
-              // единицей, в ней же значение хранится в Ad.features.
-              units: normalizeUnits(feature),
-              options: (feature.options ?? Prisma.JsonNull) as Prisma.InputJsonValue,
-              sortOrder: feature.sortOrder ?? index
-            }))
-          })
-        ]
-      : [])
-  ])
+  resolved.set(data.id, { id: category.id, redirectToCategoryId: category.redirectToCategoryId })
+
+  // 2. Обновляем определения по стабильному ключу, сохраняя прежние ID.
+  await seedCategoryFeatures(prisma, category.id, data.categoryFeatures)
 
   // 3. Обрабатываем дочерние элементы
   if (data.children?.length) {
     for (let i = 0; i < data.children.length; i++) {
-      await upsertCategory(data.children[i], category.id, category.code, path, level + 1, i)
+      await upsertCategory(data.children[i], resolved, category.id, category.code, path, level + 1, i)
     }
   }
 
@@ -240,14 +143,28 @@ async function seedCities() {
 }
 
 async function main() {
+  console.log('🔎 Проверка дерева категорий...')
+  assertCategoriesValid(CATEGORIES_DATA)
+
+  const warnings = CATEGORY_VALIDATION_ISSUES.filter(issue => issue.severity === 'warning')
+  if (warnings.length > 0) {
+    const warningsByCode = warnings.reduce<Record<string, number>>((acc, issue) => {
+      acc[issue.code] = (acc[issue.code] ?? 0) + 1
+      return acc
+    }, {})
+    console.warn(`⚠ Предупреждений валидации категорий: ${warnings.length}`, warningsByCode)
+  }
+
   console.log('🚀 Начало импорта категорий...')
+  const resolved = new Map<string, ResolvedCategory>()
 
   for (let i = 0; i < CATEGORIES_DATA.length; i++) {
     const category = CATEGORIES_DATA[i]
-    await upsertCategory(category, null, null, [], 0, i)
+    await upsertCategory(category, resolved, null, null, [], 0, i)
     console.log(`✔ Категория обработана: ${category.name}`)
   }
 
+  await seedCategoryRedirects(prisma, CATEGORIES_DATA, resolved)
   await seedCities()
 
   console.log('🎉 Импорт успешно завершён!')

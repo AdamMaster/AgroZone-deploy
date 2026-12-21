@@ -59,8 +59,8 @@ export function FilterModal({ visible, onClose, filters, category, onApply, onOp
 
   const patch = (next: Partial<CatalogFilters>) => setDraft(current => ({ ...current, ...next }))
 
-  const changeFeature = (name: string, value: FeatureFilterValue | undefined) =>
-    setDraft(current => ({ ...current, features: withFeatureValue(current.features, name, value) }))
+  const changeFeature = (name: string, value: FeatureFilterValue | undefined, legacyKeys?: readonly string[]) =>
+    setDraft(current => ({ ...current, features: withFeatureValue(current.features, name, value, legacyKeys) }))
 
   // Выбранная категория — переход в её каталог с чистыми фильтрами, как на
   // сайте; иначе применяем черновик к текущей выдаче.

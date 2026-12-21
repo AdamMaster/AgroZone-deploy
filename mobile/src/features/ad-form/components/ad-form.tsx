@@ -15,6 +15,7 @@ import type { CategoryFeature } from '@/features/categories/types/category.types
 
 import { BackButton } from '@/shared/components/back-button'
 import { Button } from '@/shared/components/button'
+import { Checkbox } from '@/shared/components/checkbox'
 import { FormField } from '@/shared/components/form-field'
 import { FormScrollView } from '@/shared/components/form-scroll-view'
 import { Heading } from '@/shared/components/heading'
@@ -26,7 +27,9 @@ import { formatPhoneInput } from '@/shared/utils/phone'
 
 import { useCreateAd, useSaveDraft, useUpdateAd } from '../hooks/use-ad-form-mutations'
 import { type NewPhotosField, buildAdFormData } from '../lib/build-ad-form-data'
+import { validateFeatureBounds } from '../lib/feature-bounds'
 import { normalizeFeatureUnits, reconcileCategoryFeatures, restoreSellerUnits } from '../lib/feature-values'
+import { isLooseSupply, packageLabel } from '../lib/packaging'
 import { type AdFormFields, type AdFormValues, DRAFT_REQUIRED_FIELDS, adFormSchema } from '../schemas/ad-form.schema'
 import type { EditableAd } from '../types/ad-form.types'
 import { CategoryStep } from './category-step'
@@ -44,6 +47,7 @@ const EMPTY_VALUES: AdFormFields = {
   title: '',
   description: '',
   price: '',
+  priceFrom: false,
   unit: WHOLE_PRICE_UNIT,
   photos: [],
   address: '',
@@ -63,6 +67,8 @@ function valuesFromAd(ad: EditableAd): AdFormFields {
   return {
     title: ad.title,
     description: ad.description,
+    priceFrom: ad.priceFrom ?? false,
+    vatIncluded: ad.vatIncluded,
     price: ad.price === null ? '' : String(ad.price),
     unit: ad.unit,
     photos: ad.images.map(url => ({ kind: 'remote', id: url, url })),
@@ -121,16 +127,32 @@ export function AdForm(props: AdFormProps) {
   const categoryId = useWatch({ control: form.control, name: 'categoryId' })
   const categoryPath = useMemo(() => findCategoryPathById(roots, categoryId), [roots, categoryId])
   const category = categoryPath.at(-1)
-  const priceUnits = category?.priceUnits?.length ? category.priceUnits : [WHOLE_PRICE_UNIT]
+  const units = category?.priceUnits?.length ? category.priceUnits : [WHOLE_PRICE_UNIT]
+  const priceUnits = ad?.unit && ad.categoryId === categoryId && !units.includes(ad.unit) ? [...units, ad.unit] : units
 
   // Номер для связи по умолчанию — основной номер аккаунта, как на сайте.
   useEffect(() => {
-    if (profile?.primaryPhone && !form.getValues('phone')) {
+    if (!isEdit && profile?.primaryPhone && !form.getValues('phone')) {
       form.setValue('phone', formatPhoneInput(profile.primaryPhone))
     }
-  }, [profile?.primaryPhone, form])
+  }, [profile?.primaryPhone, form, isEdit])
 
   const title = isEdit ? 'Редактирование' : 'Новое объявление'
+  const pack = features.find(f => f.aliases)
+  const packaging = useWatch({
+    control: form.control,
+    name: `categoryFeatures.${pack?.name ?? 'packaging_type'}` as const
+  })
+  const loose = isLooseSupply(packaging, pack?.aliases)
+  const visible = features.filter(f => {
+    if (f.perPack && loose) return false
+    if (!f.additional && !f.legacy) return true
+    if (f.perPack && (!pack || (Array.isArray(packaging) ? packaging.length > 0 : !!packaging))) return true
+    const saved = form.getValues('categoryFeatures')?.[f.name]
+    return saved != null && saved !== '' && (!Array.isArray(saved) || saved.length > 0)
+  })
+  const mainFields = visible.map(f => packageLabel(f, packaging, pack?.aliases))
+
   const submitTitle = sendsToReviewOnSave ? 'Сохранить и отправить на проверку' : isEdit ? 'Сохранить' : 'Опубликовать'
   // «Сохранить и выйти» — для нового объявления и черновика: их нормально
   // дозаполнить потом. Опубликованное сохраняется только целиком.
@@ -175,11 +197,21 @@ export function AdForm(props: AdFormProps) {
   }, [goBack])
 
   const toBody = (values: AdFormFields, photosField: NewPhotosField, withExistingImages: boolean) =>
-    buildAdFormData(values, normalizeFeatureUnits(values.categoryFeatures, features), photosField, withExistingImages)
+    buildAdFormData(
+      values,
+      normalizeFeatureUnits(
+        values.categoryFeatures,
+        features,
+        ad?.categoryId === values.categoryId ? (ad?.features ?? undefined) : undefined
+      ),
+      photosField,
+      withExistingImages
+    )
 
   const showInvalid = () => toast.error('Проверьте поля объявления — некоторые заполнены неверно')
 
   const submit = form.handleSubmit(values => {
+    if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
     if (ad) {
       updateAd.mutate(
         { body: toBody(values, 'images', true), mode: sendsToReviewOnSave ? 'resubmit' : 'save' },
@@ -191,6 +223,7 @@ export function AdForm(props: AdFormProps) {
   }, showInvalid)
 
   const submitAndPublish = form.handleSubmit(values => {
+    if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
     updateAd.mutate({ body: toBody(values, 'images', true), mode: 'publish' }, { onSuccess: leaveToMyAds })
   }, showInvalid)
 
@@ -202,7 +235,10 @@ export function AdForm(props: AdFormProps) {
       return
     }
 
-    saveDraft.mutate(toBody(form.getValues(), 'files', true), { onSuccess: leaveToMyAds })
+    const values = form.getValues()
+    form.clearErrors('categoryFeatures')
+    if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
+    saveDraft.mutate(toBody(values, 'files', true), { onSuccess: leaveToMyAds })
   }
 
   const isPremium = isFutureDate(profile?.premiumUntil)
@@ -259,7 +295,27 @@ export function AdForm(props: AdFormProps) {
                     control={form.control}
                     name='price'
                     render={({ field, fieldState }) => (
-                      <FormField label='Цена' error={fieldState.error?.message}>
+                      <FormField
+                        error={fieldState.error?.message}
+                        label={
+                          <View className='h-3.5 flex-row items-center gap-3'>
+                            <Text className='text-sm leading-none font-medium text-gray-900'>Цена</Text>
+                            <Controller
+                              name='priceFrom'
+                              control={form.control}
+                              render={({ field: from }) => (
+                                <Checkbox
+                                  compact
+                                  checked={!!from.value}
+                                  onChange={from.onChange}
+                                  accessibilityLabel='Цена от'
+                                  label={<Text className='text-sm leading-none text-gray-900'>От</Text>}
+                                />
+                              )}
+                            />
+                          </View>
+                        }
+                      >
                         <Input
                           ref={field.ref}
                           value={field.value}
@@ -290,6 +346,36 @@ export function AdForm(props: AdFormProps) {
                 />
               </View>
 
+              <Controller
+                name='vatIncluded'
+                control={form.control}
+                render={({ field }) => (
+                  <FormField label='НДС'>
+                    <View className='flex-row gap-2'>
+                      {[true, false].map(value => {
+                        const selected = field.value === value
+                        return (
+                          <Pressable
+                            key={String(value)}
+                            accessibilityRole='button'
+                            accessibilityState={{ selected }}
+                            onPress={() => field.onChange(selected ? null : value)}
+                            className={
+                              selected
+                                ? 'rounded-full border border-secondary bg-secondary px-4 py-3'
+                                : 'rounded-full border border-gray-200 px-4 py-3'
+                            }
+                          >
+                            <Text className={selected ? 'text-white' : 'text-gray-950'}>
+                              {value ? 'С НДС' : 'Без НДС'}
+                            </Text>
+                          </Pressable>
+                        )
+                      })}
+                    </View>
+                  </FormField>
+                )}
+              />
               <Controller
                 control={form.control}
                 name='description'
@@ -356,15 +442,22 @@ export function AdForm(props: AdFormProps) {
                 )}
               />
 
-              {features.map(feature => (
-                <FeatureField key={feature.name} feature={feature} control={form.control} />
+              {mainFields.map(f => (
+                <FeatureField key={f.name} feature={f} control={form.control} />
               ))}
             </View>
           )}
 
           <View className='mt-6 flex-row flex-wrap gap-2'>
             {step === 1 && (
-              <Button title='Продолжить' variant='secondary' disabled={!categoryId} onPress={() => setStep(2)} />
+              <Button
+                title={categoryId ? 'Продолжить' : 'Продолжить в разделе «Прочее»'}
+                variant='secondary'
+                onPress={() => {
+                  if (!categoryId) selectCategory('cat_001g8zu', [])
+                  setStep(2)
+                }}
+              />
             )}
             {step === 2 && (
               <>

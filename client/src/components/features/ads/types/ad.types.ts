@@ -43,9 +43,12 @@ export interface IAdUser {
 }
 
 export interface IAd {
+  hasPhone?: boolean
   id: string
   title: string
   description: string
+  priceFrom?: boolean
+  vatIncluded?: boolean | null
   price: number | null
   unit?: string
   address: string
@@ -69,7 +72,7 @@ export interface IAd {
   regionIsoCode?: string | null
   locality?: string | null
   localityFiasId?: string | null
-  features: ICategoryFeature
+  features: Record<string, unknown> | null
   createdAt: Date
   updatedAt: Date
   userId: string
@@ -129,7 +132,7 @@ export interface ICreateAdReportDto {
 export interface IUpdateAdDto {
   title?: string
   description?: string
-  price?: number
+  price?: number | null
   unit?: string
   address?: string
   images?: string[]
@@ -160,6 +163,8 @@ export interface IPendingAdCategory {
 export interface IPendingAd {
   id: string
   title: string
+  priceFrom?: boolean
+  vatIncluded?: boolean | null
   price: number | null
   images: string[]
   address: string
@@ -178,6 +183,8 @@ export interface IAdminUserAd {
   title: string
   slug: string
   status: IAd['status']
+  priceFrom?: boolean
+  vatIncluded?: boolean | null
   price: number | null
   unit: string
   images: string[]
@@ -212,6 +219,8 @@ export type AdCardData = Pick<
   | 'id'
   | 'title'
   | 'price'
+  | 'priceFrom'
+  | 'vatIncluded'
   // Единица измерения цены — без неё цена в карточке нечитаема, см.
   // formatPriceWithUnit в '@/shared/utils'.
   | 'unit'
@@ -232,6 +241,8 @@ export type AdCardListData = Pick<
   | 'title'
   | 'description'
   | 'price'
+  | 'priceFrom'
+  | 'vatIncluded'
   | 'unit'
   | 'images'
   | 'address'

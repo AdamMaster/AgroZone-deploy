@@ -31,7 +31,7 @@ export const AdCard = memo(function AdCard({ ad, onOpen, onToggleFavorite, isFav
   const isHighlighted = isPriceHighlighted(ad)
   const badge = getActiveBadge(ad)
   const distanceLabel = formatDistance(ad.distanceKm)
-  const price = formatPriceWithUnit(ad.price, ad.unit)
+  const price = formatPriceWithUnit(ad.price, ad.unit, ad.vatIncluded, ad.priceFrom)
 
   return (
     <Pressable accessibilityRole='link' accessibilityLabel={ad.title} onPress={() => onOpen(ad)} className='gap-2'>
@@ -66,7 +66,7 @@ export const AdCard = memo(function AdCard({ ad, onOpen, onToggleFavorite, isFav
           <Text
             className={
               isHighlighted
-                ? 'overflow-hidden rounded bg-price-highlight px-1.5 text-[15px] font-bold text-price-highlight-foreground'
+                ? 'bg-price-highlight text-price-highlight-foreground overflow-hidden rounded px-1.5 text-[15px] font-bold'
                 : 'text-[15px] font-bold text-gray-950'
             }
             numberOfLines={1}

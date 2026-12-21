@@ -17,6 +17,7 @@ interface BuildAdsQueryParamsInput {
     | 'unit'
     | 'minPrice'
     | 'maxPrice'
+    | 'vat'
     | 'regionIsoCode'
     | 'localityFiasId'
     | 'sellerType'
@@ -54,6 +55,7 @@ export function buildAdsQueryParams({
     unit: filters.unit,
     minPrice: filters.minPrice,
     maxPrice: filters.maxPrice,
+    vat: filters.vat,
     regionIsoCode,
     localityFiasId,
     sellerType: filters.sellerType,

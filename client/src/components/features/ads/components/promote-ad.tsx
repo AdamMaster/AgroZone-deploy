@@ -18,6 +18,7 @@ import {
 
 import { useProfile } from '@/shared/hooks'
 import { isFutureDate } from '@/shared/utils'
+import { formatPrice } from '@/shared/utils/format-price'
 
 import { cn } from '@/lib/utils'
 
@@ -230,7 +231,7 @@ export const PromoteAd = ({ id }: PromoteAdProps) => {
               <Skeleton className='mb-1.5 h-3.5 w-full dark:bg-neutral-300' />
               <Skeleton className='mb-3 h-3.5 w-2/3 dark:bg-neutral-300' />
               <p className={cn('w-fit text-lg font-bold', previewPriceHighlighted && AD_PRICE_HIGHLIGHT_CLASS)}>
-                {ad.price ? `${ad.price.toLocaleString('ru-RU')} ₽` : 'Цена договорная'}
+                {formatPrice(ad.price, ad.priceFrom)}
               </p>
               {previewBumped && (
                 <p className='mt-2 flex items-center gap-1 text-xs text-amber-500'>

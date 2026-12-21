@@ -10,6 +10,8 @@ export const adFormSchema = z.object({
   title: z.string().trim().min(3, 'Название должно быть не менее 3 символов'),
   description: z.string().trim().min(10, 'Описание должно быть не менее 10 символов'),
   // Строкой, как в поле ввода; пусто — «цена не указана».
+  priceFrom: z.boolean().optional(),
+  vatIncluded: z.boolean().nullish(),
   price: z.string().refine(isValidPrice, 'Введите корректную цену'),
   unit: z.string(),
   photos: z.array(z.custom<AdFormPhoto>()),
@@ -27,11 +29,7 @@ export const adFormSchema = z.object({
     })
     .nullable()
     .refine(value => value !== null, 'Выберите адрес из подсказок'),
-  phone: z
-    .string()
-    .min(10, 'Номер телефона указан не полностью')
-    .max(24, 'Номер телефона слишком длинный')
-    .refine(isValidPhone, 'Некорректный формат телефона'),
+  phone: z.string().refine(value => !value || isValidPhone(value), 'Некорректный формат телефона'),
   categoryId: z.string().min(1, 'Выберите категорию'),
   categoryFeatures: z.record(z.string(), z.unknown())
 })

@@ -14,7 +14,17 @@ export enum AdsSortBy {
   DISTANCE_ASC = 'distance_asc'
 }
 
+export enum VatFilter {
+  INCLUDED = 'included',
+  EXCLUDED = 'excluded',
+  SPECIFIED = 'specified'
+}
+
 export class FindAdsQueryDto {
+  @IsOptional()
+  @IsEnum(VatFilter)
+  vat?: VatFilter
+
   @IsOptional()
   @IsString()
   categoryId?: string

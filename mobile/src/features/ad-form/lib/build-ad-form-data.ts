@@ -28,13 +28,16 @@ export function buildAdFormData(
   form.append('title', values.title.trim())
   appendIfFilled(form, 'description', values.description.trim())
 
+  if (values.priceFrom !== undefined) form.append('priceFrom', String(values.priceFrom))
+  if (values.vatIncluded !== undefined) form.append('vatIncluded', String(values.vatIncluded ?? ''))
+
   const price = normalizePrice(values.price)
-  if (price) form.append('price', price)
+  form.append('price', price)
 
   form.append('unit', values.unit)
   form.append('categoryId', values.categoryId)
   appendIfFilled(form, 'address', values.address.trim())
-  appendIfFilled(form, 'phone', values.phone)
+  form.append('phone', values.phone)
 
   if (location) {
     form.append('lat', String(location.lat))

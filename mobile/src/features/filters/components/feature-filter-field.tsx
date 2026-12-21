@@ -8,6 +8,7 @@ import { FieldLabel } from '@/shared/components/field-label'
 import { Input } from '@/shared/components/input'
 import { SelectField } from '@/shared/components/select-field'
 import { useThemeColor } from '@/shared/hooks/use-theme-color'
+import { normalizeUnit } from '@/shared/utils/unit-conversion'
 
 import type { FeatureFilterValue } from '../types/filter.types'
 
@@ -17,7 +18,7 @@ interface FeatureFilterFieldProps {
   onChange: (value: FeatureFilterValue | undefined) => void
 }
 
-type Range = { min?: number; max?: number }
+type Range = Extract<FeatureFilterValue, { min?: number }>
 
 const asRange = (value: FeatureFilterValue | undefined): Range | undefined =>
   value && typeof value === 'object' && !Array.isArray(value) ? value : undefined
@@ -64,19 +65,35 @@ function NumberRangeField({ feature, value, onChange }: FeatureFilterFieldProps)
   // числа сразу превращалось бы в «5».
   const [min, setMin] = useState(range?.min !== undefined ? String(range.min) : '')
   const [max, setMax] = useState(range?.max !== undefined ? String(range.max) : '')
-  // Значения хранятся и фильтруются в канонической единице (первой в
-  // списке) — подписываем её, чтобы «5» не гадали: метры это или миллиметры.
-  const unit = feature.units?.[0]
+  const units = feature.units ?? []
+  const [pendingUnit, setPendingUnit] = useState<string>()
+  const storedUnit = range ? range.unit : pendingUnit
+  const selected = storedUnit ? normalizeUnit(storedUnit, feature.unitAliases) : undefined
+  const unit = selected && units.includes(selected) ? selected : units[0]
+  const selectUnit = (next: string | null) => {
+    if (!next || !units.includes(next)) return
+    setPendingUnit(next)
+    if (range) onChange({ ...range, unit: next })
+  }
 
   const change = (nextMin: string, nextMax: string) => {
     setMin(nextMin)
     setMax(nextMax)
-    onChange(toRangeValue(parseDecimal(nextMin), parseDecimal(nextMax)))
+    const bounds = toRangeValue(parseDecimal(nextMin), parseDecimal(nextMax))
+    onChange(bounds && units.length > 1 ? { ...bounds, unit } : bounds)
   }
 
   return (
     <View className='gap-2'>
-      <FieldLabel>{unit ? `${feature.label}, ${unit}` : feature.label}</FieldLabel>
+      <FieldLabel>{units.length === 1 && unit ? `${feature.label}, ${unit}` : feature.label}</FieldLabel>
+      {units.length > 1 && (
+        <SelectField
+          value={unit}
+          options={units.map(value => ({ value, label: value }))}
+          onChange={selectUnit}
+          accessibilityLabel={`Единица измерения: ${feature.label}`}
+        />
+      )}
       <View className='flex-row gap-2'>
         <Input
           isFluid

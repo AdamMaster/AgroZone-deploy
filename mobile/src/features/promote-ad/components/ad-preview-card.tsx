@@ -13,6 +13,7 @@ interface AdPreviewCardProps {
   photoUrl: string | undefined
   badge: AdBadge | undefined
   price: number | null
+  priceFrom?: boolean
   isPriceHighlighted: boolean
   isBumped: boolean
 }
@@ -21,7 +22,7 @@ interface AdPreviewCardProps {
 // услугами: значок на фото, выделенная цена, пометка о подъёме. Название и
 // описание — серые заглушки, как на сайте: важно показать, как изменится
 // карточка, а не её текст.
-export function AdPreviewCard({ photoUrl, badge, price, isPriceHighlighted, isBumped }: AdPreviewCardProps) {
+export function AdPreviewCard({ photoUrl, badge, price, priceFrom, isPriceHighlighted, isBumped }: AdPreviewCardProps) {
   const placeholderColor = useThemeColor('--color-gray-500')
 
   return (
@@ -50,7 +51,7 @@ export function AdPreviewCard({ photoUrl, badge, price, isPriceHighlighted, isBu
             isPriceHighlighted ? 'overflow-hidden rounded bg-amber-200 px-1.5 dark:text-neutral-900' : ''
           }`}
         >
-          {formatPrice(price)}
+          {formatPrice(price, priceFrom)}
         </Text>
       </View>
 

@@ -4,6 +4,7 @@
 // в ad.unit. ITEM («цена целиком» — трактор, участок, партия одним лотом)
 // намеренно отсутствует: суффикса у такой цены нет по смыслу.
 export const PRICE_UNITS_SHORT: Readonly<Record<string, string>> = {
+  PIECE: 'шт.',
   TON: 'т',
   KG: 'кг',
   LITER: 'л',
@@ -16,11 +17,9 @@ export const PRICE_UNITS_SHORT: Readonly<Record<string, string>> = {
   HOUR: 'час'
 }
 
-// Полные подписи единиц — для выбора единицы цены в фильтре (PRICE_UNITS
-// сайта). Винительный падеж («за тонну»); ITEM — «Целиком»: цена всего лота
-// без разбивки на единицы.
 export const PRICE_UNITS: Readonly<Record<string, string>> = {
-  ITEM: 'Целиком',
+  ITEM: 'За всё',
+  PIECE: 'Штука',
   TON: 'Тонну',
   KG: 'Килограмм',
   LITER: 'Литр',
@@ -36,3 +35,10 @@ export const PRICE_UNITS: Readonly<Record<string, string>> = {
 // Единица «цена целиком» — у неё нет суффикса «/т», и она же подставляется,
 // когда у категории единицы не заданы.
 export const WHOLE_PRICE_UNIT = 'ITEM'
+
+export function priceUnitPhrase(unit?: string | null): string {
+  if (!unit || unit === 'ITEM') return ''
+  if (unit === 'PIECE') return 'за штуку'
+  const label = PRICE_UNITS[unit]
+  return label ? 'за ' + label.toLowerCase() : ''
+}

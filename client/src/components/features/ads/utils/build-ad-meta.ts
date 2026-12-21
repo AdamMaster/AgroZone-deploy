@@ -17,6 +17,7 @@ export interface AdMetaSource {
   title: string
   description: string
   price: number | null
+  priceFrom?: boolean
   unit?: string | null
   region?: string | null
   locality?: string | null
@@ -33,7 +34,7 @@ function normalizeSpaces(text: string): string {
 // formatPriceWithUnit отдаёт «Цена договорная» — в описании так и оставляем, а
 // в заголовке после тире используем строчную форму (см. buildAdMetaTitle).
 function getPriceLabel(ad: AdMetaSource): string {
-  return normalizeSpaces(formatPriceWithUnit(ad.price, ad.unit))
+  return normalizeSpaces(formatPriceWithUnit(ad.price, ad.unit, undefined, ad.priceFrom))
 }
 
 // Населённый пункт, а если он не указан, то регион — чтобы по запросам вида

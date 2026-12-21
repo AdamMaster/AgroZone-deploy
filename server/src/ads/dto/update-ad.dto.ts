@@ -1,5 +1,9 @@
+import { OptionalAdPrice } from './optional-ad-price'
+import { OptionalPriceFrom } from './optional-price-from'
+import { OptionalVat } from './optional-vat'
 import { Transform } from 'class-transformer'
 import { IsArray, IsEnum, IsNotEmpty, IsNumber, IsObject, IsOptional, IsString } from 'class-validator'
+import { ValidateIf } from 'class-validator'
 import { IsPhoneNumberString } from '@/libs/common/decorators/is-phone-number-string.decorator'
 import { PriceUnit, Prisma } from '@/generated/prisma/client'
 
@@ -14,10 +18,14 @@ export class UpdateAdDto {
   @IsNotEmpty()
   description?: string
 
-  @IsOptional()
-  @Transform(({ value }) => Number(value))
-  @IsNumber()
-  price?: number
+  @OptionalAdPrice()
+  price?: number | null
+
+  @OptionalPriceFrom()
+  priceFrom?: boolean
+
+  @OptionalVat()
+  vatIncluded?: boolean | null
 
   // Раньше отсутствовало в UpdateAdDto — форма (buildAdFormData) всегда
   // отправляет unit при сохранении (в схеме формы у него default('ITEM')),
@@ -71,6 +79,7 @@ export class UpdateAdDto {
 
   @IsOptional()
   @IsString({ message: 'Номер телефона должен быть строкой.' })
+  @ValidateIf((_, value) => value !== '')
   @IsPhoneNumberString()
   phone?: string
 

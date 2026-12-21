@@ -12,6 +12,7 @@ import { rankNameMatch, sharesRussianStem, splitWords } from '@/shared/utils/tex
 interface LeafCategory {
   category: Category
   path: readonly string[]
+  searchTerms: readonly string[]
 }
 
 export interface CategorySearchItem {
@@ -26,11 +27,21 @@ export interface CategorySearchItem {
 const SEMANTIC_MIN_QUERY_LENGTH = 2
 const SEMANTIC_DEBOUNCE_MS = 300
 
-function collectLeaves(categories: readonly Category[], parentPath: readonly string[] = []): LeafCategory[] {
+function collectLeaves(
+  categories: readonly Category[],
+  parentPath: readonly string[] = [],
+  parentTerms: readonly string[] = []
+): LeafCategory[] {
   return categories.flatMap(category => {
+    if (category.status && category.status !== 'ACTIVE') return []
     const path = [...parentPath, category.name]
+    const searchTerms = [...parentTerms, category.name, ...(category.aliases ?? [])]
 
-    return category.children?.length ? collectLeaves(category.children, path) : [{ category, path }]
+    return category.children?.length
+      ? collectLeaves(category.children, path, searchTerms)
+      : category.isSelectable === false
+        ? []
+        : [{ category, path, searchTerms }]
   })
 }
 
@@ -57,8 +68,8 @@ export function useCategorySearch(roots: readonly Category[], query: string) {
     const queryWords = splitWords(term)
 
     const local = leaves
-      .filter(({ path }) => {
-        const pathText = path.join(' ').toLowerCase()
+      .filter(({ searchTerms }) => {
+        const pathText = searchTerms.join(' ').toLowerCase()
         if (pathText.includes(term)) return true
 
         const pathWords = splitWords(pathText)
@@ -77,7 +88,9 @@ export function useCategorySearch(roots: readonly Category[], query: string) {
     const remote =
       term.length >= SEMANTIC_MIN_QUERY_LENGTH && semantic.data
         ? semantic.data
-            .filter(suggestion => !localIds.has(suggestion.id))
+            .filter(
+              suggestion => !localIds.has(suggestion.id) && leaves.some(leaf => leaf.category.id === suggestion.id)
+            )
             .map(suggestion => ({
               key: suggestion.id,
               label: suggestion.name,

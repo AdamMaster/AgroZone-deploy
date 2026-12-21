@@ -16,8 +16,7 @@ describe('getMissingPublishFields', () => {
     expect(getMissingPublishFields({ title: '', description: '', address: '', phone: '' })).toEqual([
       'название',
       'описание',
-      'адрес',
-      'номер телефона'
+      'адрес'
     ])
   })
 

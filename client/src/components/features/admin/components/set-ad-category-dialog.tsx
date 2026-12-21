@@ -24,6 +24,8 @@ import { DynamicField } from '../../ads/components/dynamic-field'
 import { useSetAdCategoryByAdmin } from '../../ads/hooks'
 import { TypeCreateAdSchema } from '../../ads/schemes'
 import { ICategoryFeature } from '../../ads/types/ad.types'
+import { validateFeatureBounds } from '../../ads/utils/feature-bounds'
+import { normalizeFeatureUnits } from '../../ads/utils/normalize-feature-units'
 import { reconcileCategoryFeatures } from '../../ads/utils/reconcile-category-features'
 import { AdminCategorySearchField } from './admin-category-search-field'
 
@@ -136,12 +138,17 @@ export const SetAdCategoryDialog = ({ adId, userId, categoryId, features, classN
 
     const values = form.getValues()
 
+    form.clearErrors('categoryFeatures')
+    if (!validateFeatureBounds(values.categoryFeatures, categoryFeatureDefs, form.setError)) return
+    const packageVariants = categoryFeatureDefs.filter(
+      feature => feature.perPack && Array.isArray(values.categoryFeatures?.[feature.name])
+    )
     setCategory(
       {
         id: adId,
         userId,
         categoryId: selectedCategoryId,
-        features: values.categoryFeatures ?? {},
+        features: normalizeFeatureUnits(values.categoryFeatures, packageVariants),
         unit: values.unit ?? 'ITEM'
       },
       { onSuccess: () => setOpen(false) }

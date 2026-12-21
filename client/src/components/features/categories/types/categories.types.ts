@@ -5,17 +5,20 @@ export interface ICategoryFeature {
   label: string
   type: 'TEXT' | 'NUMBER' | 'SELECT' | 'MULTI_SELECT' | 'BOOLEAN'
   options?: string[]
-  // Единицы измерения для type = NUMBER. Первый элемент — каноническая
-  // единица: именно в ней значение хранится в Ad.features (см.
-  // dynamic-field.tsx — при вводе в другой единице значение
-  // конвертируется в каноническую перед сохранением). Если элементов
-  // больше одного — пользователь выбирает нужную при заполнении поля,
-  // если один — просто показывается подписью рядом с полем. Пустой
-  // массив/undefined — у поля нет единицы измерения вовсе.
+  // Ordered unit choices; only homogeneous choices have canonical conversion factors.
   units?: string[]
+  unitAliases?: Record<string, string>
+  unitFactors?: Record<string, number>
+  min?: number | null
+  max?: number | null
   // Отдаётся бэкендом (CategoryFeature.filterable), но раньше не было в
   // типе — нужно для сайдбара фильтра, чтобы не показывать нефильтруемые
   // поля (см. audit categories.ts).
+  additional?: boolean
+  legacy?: boolean
+  perPack?: boolean
+  aliases?: Record<string, string>
+  legacyKeys?: string[]
   filterable: boolean
   createdAt: Date
   updatedAt: Date
@@ -61,6 +64,11 @@ export interface ICategory {
   path: string[]
   fullPath: string
   priceUnits: string[]
+  status?: 'ACTIVE' | 'HIDDEN' | 'ARCHIVED'
+  isSelectable?: boolean
+  version?: number
+  redirectToCategoryId?: string | null
+  aliases?: string[]
   // description сюда намеренно НЕ включён — раньше раздувал каждую
   // страницу сайта на ~1МБ несжатого RSC-payload (дерево грузится в
   // (main)/layout.tsx на каждой навигации, а description нигде из него не

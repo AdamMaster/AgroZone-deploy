@@ -5,7 +5,15 @@ import { isValidPhone } from '@/shared/utils/format-phone-numbers'
 export const CreateAdSchema = z.object({
   title: z.string().min(3, 'Название должно быть не менее 3 символов'),
   description: z.string().min(10, 'Описание должно быть не менее 10 символов'),
-  price: z.string().optional(),
+  priceFrom: z.boolean().optional(),
+  vatIncluded: z.boolean().nullish(),
+  price: z
+    .string()
+    .optional()
+    .refine(
+      value => !value?.trim() || (/^\d+(?:\.\d+)?$/.test(value.trim()) && Number(value) <= Number.MAX_SAFE_INTEGER),
+      'Введите корректную цену'
+    ),
   // Значение — enum Prisma PriceUnit ('ITEM', 'TON', 'KG', ...), см.
   // server/prisma/schema.prisma. 'ITEM' — универсальный запасной вариант,
   // подходит для любой категории.
@@ -23,11 +31,7 @@ export const CreateAdSchema = z.object({
   regionIsoCode: z.string().optional(),
   locality: z.string().optional(),
   localityFiasId: z.string().optional(),
-  phone: z
-    .string()
-    .min(10, 'Номер телефона указан не полностью')
-    .max(24, 'Номер телефона слишком длинный')
-    .refine(isValidPhone, 'Некорректный формат телефона'),
+  phone: z.string().refine(value => !value || isValidPhone(value), 'Некорректный формат телефона'),
 
   categoryId: z.string().min(1, 'Выберите категорию'),
   categoryFeatures: z.record(z.string(), z.any()).optional().default({})

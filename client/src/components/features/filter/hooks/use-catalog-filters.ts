@@ -1,7 +1,7 @@
 'use client'
 
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { CatalogFiltersState, FeatureFilterValue, FeatureFiltersMap } from '../types/filter.types'
 import {
@@ -25,6 +25,7 @@ const writeStateToParams = (state: CatalogFiltersState, base: URLSearchParams): 
     ['unit', state.unit],
     ['minPrice', state.minPrice],
     ['maxPrice', state.maxPrice],
+    ['vat', state.vat],
     ['regionIsoCode', state.regionIsoCode],
     ['localityFiasId', state.localityFiasId],
     ['sellerType', state.sellerType],
@@ -58,6 +59,7 @@ type ScalarPatch = Partial<
     | 'unit'
     | 'minPrice'
     | 'maxPrice'
+    | 'vat'
     | 'regionIsoCode'
     | 'localityFiasId'
     | 'sellerType'
@@ -91,25 +93,18 @@ export function useCatalogFilters(options: UseCatalogFiltersOptions = {}) {
 
   const urlState = useMemo(() => parseCatalogFiltersFromSearchParams(searchParams), [searchParams])
 
-  // Буфер несохранённых изменений — актуален только при immediate: false.
-  // Держим его в ref, а не в useState: apply() может вызываться сразу же
-  // вслед за update() в том же тике (см. FilterModal — снятие фокуса с
-  // поля цены перед применением), а обновления useState применяются не
-  // мгновенно, а только на следующем рендере — apply() прочитал бы ещё
-  // старое значение. Ref читается синхронно сразу после записи, поэтому
-  // такой гонки нет. forceRerender нужен отдельно — только чтобы
-  // управляемые инпуты в дереве Filter увидели новое значение до apply().
+  // Состояние управляет отображением формы; ref хранит последнюю правку для
+  // apply(), который может быть вызван сразу после update() в том же тике.
   const draftRef = useRef<CatalogFiltersState>(urlState)
   const pendingCategoryRef = useRef<string | undefined>(undefined)
-  const [, forceRerender] = useReducer((tick: number) => tick + 1, 0)
+  const [draft, setDraft] = useState({ source: urlState, state: urlState })
 
   useEffect(() => {
     draftRef.current = urlState
     pendingCategoryRef.current = undefined
-    forceRerender()
   }, [urlState])
 
-  const state = immediate ? urlState : draftRef.current
+  const state = !immediate && draft.source === urlState ? draft.state : urlState
 
   const push = useCallback(
     (params: URLSearchParams) => {
@@ -125,7 +120,7 @@ export function useCatalogFilters(options: UseCatalogFiltersOptions = {}) {
     (patch: ScalarPatch) => {
       if (!immediate) {
         draftRef.current = { ...draftRef.current, ...patch }
-        forceRerender()
+        setDraft({ source: urlState, state: draftRef.current })
         return
       }
 
@@ -135,8 +130,10 @@ export function useCatalogFilters(options: UseCatalogFiltersOptions = {}) {
   )
 
   const setFeatureValue = useCallback(
-    (name: string, value: FeatureFilterValue | undefined) => {
-      const nextFeatures: FeatureFiltersMap = { ...state.features }
+    (name: string, value: FeatureFilterValue | undefined, legacyKeys: readonly string[] = []) => {
+      const nextFeatures: FeatureFiltersMap = { ...(immediate ? urlState.features : draftRef.current.features) }
+
+      for (const alias of legacyKeys) delete nextFeatures[alias]
 
       if (value === undefined || isEmptyFeatureValue(value)) {
         delete nextFeatures[name]
@@ -146,13 +143,13 @@ export function useCatalogFilters(options: UseCatalogFiltersOptions = {}) {
 
       if (!immediate) {
         draftRef.current = { ...draftRef.current, features: nextFeatures }
-        forceRerender()
+        setDraft({ source: urlState, state: draftRef.current })
         return
       }
 
       push(writeStateToParams({ ...urlState, features: nextFeatures }, searchParams))
     },
-    [immediate, state.features, urlState, searchParams, push]
+    [immediate, urlState, searchParams, push]
   )
 
   // Выбор категории в SubcategoryList — не патч query-параметров, а переход
@@ -164,25 +161,25 @@ export function useCatalogFilters(options: UseCatalogFiltersOptions = {}) {
     (fullPath: string) => {
       if (!immediate) {
         pendingCategoryRef.current = fullPath
-        forceRerender()
+        setDraft({ source: urlState, state: draftRef.current })
         return
       }
 
       router.push(`/catalog/${fullPath}`)
     },
-    [immediate, router]
+    [immediate, router, urlState]
   )
 
   const reset = useCallback(() => {
     if (!immediate) {
       draftRef.current = EMPTY_STATE
       pendingCategoryRef.current = undefined
-      forceRerender()
+      setDraft({ source: urlState, state: draftRef.current })
       return
     }
 
     push(writeStateToParams(EMPTY_STATE, searchParams))
-  }, [immediate, searchParams, push])
+  }, [immediate, searchParams, push, urlState])
 
   // Разово переносит накопленный буфер в URL — вызывается кнопкой
   // "Показать" в мобильном окне фильтра. В immediate-режиме не нужна —
@@ -207,6 +204,7 @@ export function useCatalogFilters(options: UseCatalogFiltersOptions = {}) {
     state.unit ||
     state.minPrice ||
     state.maxPrice ||
+    state.vat ||
     state.regionIsoCode ||
     state.localityFiasId ||
     state.sellerType ||

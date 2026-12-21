@@ -69,6 +69,7 @@ export function CatalogAdsGrid({ serverSlug, layout, className, initialAds }: Ca
       filters.unit,
       filters.minPrice,
       filters.maxPrice,
+      filters.vat,
       filters.regionIsoCode,
       filters.localityFiasId,
       filters.sellerType,

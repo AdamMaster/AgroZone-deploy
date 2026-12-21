@@ -4,6 +4,7 @@ export interface IFlatCategory {
   id: string
   name: string
   path: string[]
+  searchTerms: string[]
   // Есть ли у категории подкатегории — раньше подсказки поиска в
   // CategoryCascader не различали листовые и промежуточные категории:
   // клик по категории с детьми молча закрывал список и ничего не выбирал
@@ -17,19 +18,25 @@ export interface IFlatCategory {
 // (CategoryCascader использует flattenCategories только ради path и
 // hasChildren) — убран вместе с полем в ICategory (см. комментарий в
 // categories.types.ts), лишний повод его тут держать пропал.
-export const flattenCategories = (cats: ICategory[], parentPath: string[] = []): IFlatCategory[] => {
+export const flattenCategories = (
+  cats: ICategory[],
+  parentPath: string[] = [],
+  parentTerms: string[] = []
+): IFlatCategory[] => {
   return cats.flatMap((cat): IFlatCategory[] => {
     const currentPath = [...parentPath, cat.name]
+    const searchTerms = [...parentTerms, cat.name, ...(cat.aliases ?? [])]
     const hasChildren = !!cat.children?.length
 
     const current: IFlatCategory = {
       id: cat.id,
       name: cat.name,
       path: currentPath,
+      searchTerms,
       hasChildren
     }
 
-    const children = hasChildren ? flattenCategories(cat.children!, currentPath) : []
+    const children = hasChildren ? flattenCategories(cat.children!, currentPath, searchTerms) : []
 
     return [current, ...children]
   })
@@ -55,4 +62,14 @@ export const findCategoryById = (cats: ICategory[], id: string): ICategory | nul
     }
   }
   return null
+}
+
+/** Preserve the public tree for browsing; prune only the new-ad selection tree. */
+export function selectableCategoryTree(categories: readonly ICategory[]): ICategory[] {
+  return categories.flatMap(category => {
+    if (category.status && category.status !== 'ACTIVE') return []
+    if (!category.children?.length) return category.isSelectable === false ? [] : [category]
+    const children = selectableCategoryTree(category.children)
+    return children.length ? [{ ...category, children }] : []
+  })
 }

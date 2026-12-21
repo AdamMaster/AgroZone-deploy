@@ -1,3 +1,7 @@
+import { canSelectCategory } from '@/categories/category-selection'
+import { catalogFeatures, isPackaging, canonicalPackage } from '@/categories/catalog-features'
+import { featureRangeErrors } from '@/categories/feature-range'
+import { parseMeasurement } from '@/categories/measurement-units'
 import { Injectable, Logger } from '@nestjs/common'
 import { XMLParser } from 'fast-xml-parser'
 
@@ -283,7 +287,8 @@ export class DealerFeedParserService {
         .filter(url => this.isValidPictureUrl(url))
         .slice(0, DEALER_FEED_MAX_IMAGES_PER_OFFER)
 
-      const featureResult = this.matchFeatures(category.categoryFeatures, offer.params)
+      const definitions = catalogFeatures(category.id, category.categoryFeatures)
+      const featureResult = this.matchFeatures(definitions, offer.params, category.categoryFeatures)
       if (featureResult.error) {
         fail(featureResult.error)
         continue
@@ -295,6 +300,7 @@ export class DealerFeedParserService {
         description: offer.description,
         price,
         categoryId: category.id,
+        categorySelectable: canSelectCategory(category),
         address: offer.address,
         phone: normalizedPhone,
         pictures,
@@ -311,9 +317,9 @@ export class DealerFeedParserService {
       where: { code },
       select: {
         id: true,
-        categoryFeatures: {
-          select: { name: true, label: true, type: true, required: true, options: true }
-        }
+        status: true,
+        isSelectable: true,
+        categoryFeatures: true
       }
     })
   }
@@ -336,12 +342,29 @@ export class DealerFeedParserService {
   // явно прислать их под тем же именем, что видно в GET
   // /categories/:id/features).
   private matchFeatures(
-    categoryFeatures: { name: string; label: string; type: FeatureType; required: boolean; options: unknown }[],
-    params: Record<string, string>
+    categoryFeatures: {
+      name: string
+      label: string
+      type: FeatureType
+      required: boolean
+      options: unknown
+      min?: number | null
+      max?: number | null
+      units?: string[]
+    }[],
+    params: Record<string, string>,
+    original: { name: string; label: string }[] = []
   ): { features: Record<string, unknown>; error: string | null } {
     const normalizedParams = new Map<string, string>()
     for (const [key, value] of Object.entries(params)) {
       normalizedParams.set(key.trim().toLowerCase(), value)
+    }
+
+    // Сохраняем совместимость с фидами, где вместо ключа указан старый заголовок.
+    for (const field of original) {
+      const key = field.name.toLowerCase()
+      const value = normalizedParams.get(field.label.trim().toLowerCase())
+      if (value !== undefined && !normalizedParams.has(key)) normalizedParams.set(key, value)
     }
 
     const features: Record<string, unknown> = {}
@@ -361,7 +384,16 @@ export class DealerFeedParserService {
         continue
       }
 
-      const converted = this.convertFeatureValue(rawValue, feature.type, feature.options)
+      const measurement =
+        feature.type === FeatureType.NUMBER ? parseMeasurement(rawValue, feature.units ?? []) : undefined
+      const converted =
+        feature.type === FeatureType.NUMBER
+          ? measurement?.value
+          : this.convertFeatureValue(
+              isPackaging(feature.name) ? canonicalPackage(rawValue.trim()) : rawValue,
+              feature.type,
+              feature.options
+            )
 
       if (converted === undefined) {
         if (feature.required) {
@@ -373,7 +405,13 @@ export class DealerFeedParserService {
         continue
       }
 
-      features[feature.name] = converted
+      const value = {
+        [feature.name]: converted,
+        ...(measurement?.unit ? { [feature.name + '__unit']: measurement.unit } : {})
+      }
+      const [error] = featureRangeErrors([feature], value)
+      if (error) return { features, error }
+      Object.assign(features, value)
     }
 
     return { features, error: null }
@@ -386,17 +424,18 @@ export class DealerFeedParserService {
       case FeatureType.TEXT:
         return trimmed
 
-      case FeatureType.NUMBER: {
-        const match = trimmed.replace(',', '.').match(/-?\d+(\.\d+)?/)
-        return match ? Number(match[0]) : undefined
-      }
-
       case FeatureType.BOOLEAN: {
         const normalized = trimmed.toLowerCase()
         if (['да', 'yes', 'true', '1'].includes(normalized)) return true
         if (['нет', 'no', 'false', '0'].includes(normalized)) return false
         return undefined
       }
+
+      case FeatureType.MULTI_SELECT:
+        return trimmed
+          .split(';')
+          .map(item => item.trim())
+          .filter(Boolean)
 
       case FeatureType.SELECT: {
         const list = Array.isArray(options) ? (options as string[]) : []

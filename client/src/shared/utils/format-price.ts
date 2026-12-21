@@ -12,10 +12,10 @@ const NO_PRICE_LABEL = 'Цена договорная'
 // Отсутствие цены и ноль трактуются одинаково — «Цена договорная»: ровно так
 // же, как было во всех карточках до этой правки (там стояла проверка на
 // истинность), и так же, как это понимает продавец, оставивший поле пустым.
-export function formatPrice(price: number | null | undefined): string {
+export function formatPrice(price: number | null | undefined, priceFrom = false): string {
   if (!price) return NO_PRICE_LABEL
 
-  return `${price.toLocaleString('ru-RU')} ₽`
+  return `${priceFrom ? 'от ' : ''}${price.toLocaleString('ru-RU')} ₽`
 }
 
 // Цена вместе с единицей измерения: «14 200 ₽/т», «18 ₽/кг».
@@ -27,14 +27,23 @@ export function formatPrice(price: number | null | undefined): string {
 //
 // Неизвестная единица или ITEM («цена целиком» — трактор, участок, партия
 // одним лотом) суффикса не получают: у них его нет по смыслу.
-export function formatPriceWithUnit(price: number | null | undefined, unit?: string | null): string {
-  const formatted = formatPrice(price)
+export function formatVat(included?: boolean | null): string {
+  return included == null ? '' : included ? 'с НДС' : 'без НДС'
+}
 
-  if (!price || !unit) return formatted
+export function formatPriceWithUnit(
+  price: number | null | undefined,
+  unit?: string | null,
+  vatIncluded?: boolean | null,
+  priceFrom = false
+): string {
+  const formatted = formatPrice(price, priceFrom)
 
-  const short = PRICE_UNITS_SHORT[unit]
+  if (!price) return formatted
 
-  return short ? `${formatted}/${short}` : formatted
+  const short = unit && PRICE_UNITS_SHORT[unit]
+
+  return [short ? `${formatted}/${short}` : formatted, formatVat(vatIncluded)].filter(Boolean).join(' ')
 }
 
 // Сумма из платежей (ЮKassa, покупки услуг) — в копейках, как хранится в

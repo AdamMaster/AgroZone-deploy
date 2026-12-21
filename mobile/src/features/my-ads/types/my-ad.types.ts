@@ -8,6 +8,8 @@ export type AdStatus = 'DRAFT' | 'PENDING' | 'PUBLISHED' | 'REJECTED' | 'ARCHIVE
 export interface MyAd {
   id: string
   title: string
+  priceFrom?: boolean
+  vatIncluded?: boolean | null
   price: number | null
   unit?: string | null
   address: string

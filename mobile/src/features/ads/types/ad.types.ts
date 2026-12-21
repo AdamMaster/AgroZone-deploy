@@ -1,3 +1,5 @@
+import type { VatFilter } from '@/features/filters/lib/vat-filter'
+
 import type { SellerType } from '@/shared/constants/seller-types'
 
 // Типы ответов API объявлений. Описаны только поля, которые реально
@@ -23,6 +25,8 @@ interface AdListItemUser {
 export interface AdListItem {
   id: string
   title: string
+  priceFrom?: boolean
+  vatIncluded?: boolean | null
   price: number | null
   // Ключ enum PriceUnit сервера ('TON', 'KG', ...), см. PRICE_UNITS_SHORT.
   unit?: string | null
@@ -56,6 +60,7 @@ export interface AdsFilters {
   unit?: string
   minPrice?: string
   maxPrice?: string
+  vat?: VatFilter
   regionIsoCode?: string
   localityFiasId?: string
   sellerType?: SellerType
@@ -73,6 +78,8 @@ export interface AdsFilters {
 export interface FavoriteAd {
   id: string
   title: string
+  priceFrom?: boolean
+  vatIncluded?: boolean | null
   price: number | null
   unit?: string | null
   address: string

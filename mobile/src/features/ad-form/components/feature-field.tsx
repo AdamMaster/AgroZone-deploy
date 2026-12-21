@@ -8,9 +8,12 @@ import { Checkbox } from '@/shared/components/checkbox'
 import { FormField } from '@/shared/components/form-field'
 import { Input } from '@/shared/components/input'
 import { SelectField } from '@/shared/components/select-field'
+import { normalizeUnit } from '@/shared/utils/unit-conversion'
 
 import { unitKey } from '../lib/feature-values'
+import { selectedOptions } from '../lib/packaging'
 import type { AdFormFields } from '../schemas/ad-form.schema'
+import { PackageValuesInput } from './package-values-input'
 
 interface FeatureFieldProps {
   feature: CategoryFeature
@@ -57,8 +60,11 @@ export function FeatureField({ feature, control }: FeatureFieldProps) {
           <FormField label={feature.label} error={fieldState.error?.message}>
             {feature.type === 'SELECT' ? (
               <SelectField
-                value={typeof field.value === 'string' ? field.value : undefined}
-                options={(feature.options ?? []).map(option => ({ value: option, label: option }))}
+                value={selectedOptions(feature, field.value).selected[0]}
+                options={[
+                  { value: '', label: 'Не выбрано' },
+                  ...selectedOptions(feature, field.value).options.map(option => ({ value: option, label: option }))
+                ]}
                 onChange={field.onChange}
                 accessibilityLabel={feature.label}
                 placeholder='Не выбрано'
@@ -66,8 +72,8 @@ export function FeatureField({ feature, control }: FeatureFieldProps) {
               />
             ) : feature.type === 'MULTI_SELECT' ? (
               <View className='flex-row flex-wrap gap-2'>
-                {(feature.options ?? []).map(option => {
-                  const values = Array.isArray(field.value) ? (field.value as string[]) : []
+                {selectedOptions(feature, field.value).options.map(option => {
+                  const values = selectedOptions(feature, field.value).selected
                   const isSelected = values.includes(option)
 
                   return (
@@ -89,11 +95,20 @@ export function FeatureField({ feature, control }: FeatureFieldProps) {
               feature.name === 'caliber' ? (
                 <CaliberInput value={field.value} onChange={field.onChange} unit={feature.units?.[0]} />
               ) : (
-                <View className='flex-row items-center gap-2'>
-                  <NumberInput label={feature.label} value={field.value} onChange={field.onChange} />
+                <View className={feature.perPack ? 'gap-2' : 'flex-row items-center gap-2'}>
+                  {feature.perPack ? (
+                    <PackageValuesInput label={feature.label} value={field.value} onChange={field.onChange} />
+                  ) : (
+                    <NumberInput label={feature.label} value={field.value} onChange={field.onChange} />
+                  )}
                   {feature.units?.length === 1 && <Text className='text-sm text-gray-500'>{feature.units[0]}</Text>}
                   {feature.units && feature.units.length > 1 && (
-                    <UnitChips name={feature.name} units={feature.units} control={control} />
+                    <UnitChips
+                      name={feature.name}
+                      units={feature.units}
+                      aliases={feature.unitAliases}
+                      control={control}
+                    />
                   )}
                 </View>
               )
@@ -148,13 +163,23 @@ function NumberInput({
 
 // Несколько единиц (кВт / л.с.) — выбор кнопками; выбранная хранится рядом
 // со значением (<name>__unit) и при отправке приводится к канонической.
-function UnitChips({ name, units, control }: { name: string; units: string[]; control: Control<AdFormFields> }) {
+function UnitChips({
+  name,
+  units,
+  aliases,
+  control
+}: {
+  name: string
+  units: string[]
+  aliases?: Record<string, string>
+  control: Control<AdFormFields>
+}) {
   return (
     <Controller
       control={control}
       name={`categoryFeatures.${unitKey(name)}`}
       render={({ field }) => {
-        const selected = typeof field.value === 'string' ? field.value : units[0]
+        const selected = typeof field.value === 'string' ? normalizeUnit(field.value, aliases) : units[0]
 
         return (
           <View className='flex-row gap-1'>
@@ -165,7 +190,7 @@ function UnitChips({ name, units, control }: { name: string; units: string[]; co
                 accessibilityState={{ checked: selected === unit }}
                 onPress={() => field.onChange(unit)}
                 className={`h-10 min-w-10 items-center justify-center rounded-full border px-3 ${
-                  selected === unit ? 'border-secondary bg-secondary' : 'border-border bg-background active:bg-muted'
+                  selected === unit ? 'border-secondary bg-secondary' : 'border-border active:bg-muted bg-background'
                 }`}
               >
                 <Text className={chipTextClass(selected === unit)}>{unit}</Text>

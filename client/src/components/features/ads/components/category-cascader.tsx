@@ -24,6 +24,7 @@ import {
   flattenCategories,
   getPathToCategory,
   rankNameMatch,
+  selectableCategoryTree,
   sharesRussianStem
 } from '@/shared/utils'
 
@@ -50,12 +51,13 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
   const [selectedPath, setSelectedPath] = useState<string[]>([])
   const [open, setOpen] = useState(false)
   const [searchTerm, setSearchTerm] = useState('')
-  const flatCategories = useMemo(() => flattenCategories(categories), [categories])
+  const availableCategories = useMemo(() => selectableCategoryTree(categories), [categories])
+  const flatCategories = useMemo(() => flattenCategories(availableCategories), [availableCategories])
   const listRef = useRef<HTMLDivElement>(null)
   const setCategoryPath = useAdStore(state => state.setCategoryPath)
   const categoryPath = useAdStore(state => state.categoryPath)
   const categoryId = form.watch('categoryId')
-  const otherCategory = useMemo(() => categories.find(c => c.name === 'Прочее'), [categories])
+  const otherCategory = useMemo(() => availableCategories.find(c => c.name === 'Прочее'), [availableCategories])
   const { suggestions: semanticSuggestions, isLoading: isSemanticLoading } = useCategorySearchSuggest(searchTerm)
   const isMobile = useMediaQuery('(max-width: 767px)')
   const loadCategoryFeatures = useCategoryFeaturesLoader()
@@ -80,7 +82,7 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
     const queryWords = term.split(/\s+/)
 
     const matched = source.filter(cat => {
-      const pathText = cat.path.join(' ').toLowerCase()
+      const pathText = cat.searchTerms.join(' ').toLowerCase()
 
       if (pathText.includes(term)) return true
 
@@ -118,7 +120,10 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
     const localIds = new Set(local.map(item => item.id))
 
     const semantic: CascaderSuggestion[] = semanticSuggestions
-      .filter(suggestion => !localIds.has(suggestion.id))
+      .filter(
+        suggestion =>
+          !localIds.has(suggestion.id) && flatCategories.some(cat => cat.id === suggestion.id && !cat.hasChildren)
+      )
       .map(suggestion => ({
         id: suggestion.id,
         displayParts: suggestion.parentName && !isMobile ? [suggestion.parentName, suggestion.name] : [suggestion.name],
@@ -126,12 +131,12 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
       }))
 
     return [...local, ...semantic]
-  }, [filteredCategories, semanticSuggestions, isMobile])
+  }, [filteredCategories, semanticSuggestions, isMobile, flatCategories])
 
   const categoryButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map())
 
   const columns = useMemo(() => {
-    const result: ICategory[][] = [categories]
+    const result: ICategory[][] = [availableCategories]
     for (const selectedId of selectedPath) {
       const parentColumn = result[result.length - 1]
       const selectedCategory = parentColumn?.find(c => c.id === selectedId)
@@ -140,13 +145,13 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
       } else break
     }
     return result
-  }, [selectedPath, categories])
+  }, [selectedPath, availableCategories])
 
   const handleCategorySelect = async (catId: string) => {
-    const path = getPathToCategory(categories, catId)
+    const path = getPathToCategory(availableCategories, catId)
     setSelectedPath(path)
 
-    const fullCategory = findCategoryById(categories, catId)
+    const fullCategory = findCategoryById(availableCategories, catId)
 
     if (fullCategory && (!fullCategory.children || fullCategory.children.length === 0)) {
       // Атрибуты категории больше не лежат в дереве (см. комментарий у
@@ -162,7 +167,7 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
 
       onCategorySelect(features, fullCategory.priceUnits?.length ? fullCategory.priceUnits : ['ITEM'])
       form.setValue('categoryId', catId, { shouldValidate: true })
-      const pathNames = path.map(id => findCategoryById(categories, id)?.name).filter(Boolean) as string[]
+      const pathNames = path.map(id => findCategoryById(availableCategories, id)?.name).filter(Boolean) as string[]
       setCategoryPath(pathNames)
       // В поле остаётся название выбранной категории, а не набранное начало
       // («Яблоки», а не «Ябл»).

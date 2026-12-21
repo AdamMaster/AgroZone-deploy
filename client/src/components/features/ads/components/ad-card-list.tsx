@@ -14,8 +14,8 @@ import { useAddFavorite } from '../hooks/use-add-favorite'
 import { useRemoveFavorite } from '../hooks/use-remove-favorite'
 import { type AdCardListData } from '../types/ad.types'
 import { AdBadgeChip } from './ad-badge-chip'
-import { FavoriteButton } from './favorite-button'
 import { AdPhoto } from './ad-photo'
+import { FavoriteButton } from './favorite-button'
 
 interface AdCardListProps {
   ad: AdCardListData
@@ -73,7 +73,7 @@ export const AdCardList = ({ ad }: AdCardListProps) => {
           </Heading>
           <p className='mb-1 text-[18px]'>
             <strong className={cn(isPriceHighlighted && AD_PRICE_HIGHLIGHT_CLASS)}>
-              {formatPriceWithUnit(ad.price, ad.unit)}
+              {formatPriceWithUnit(ad.price, ad.unit, ad.vatIncluded, ad.priceFrom)}
             </strong>
           </p>
           <address className='mb-2 text-[13px] leading-4 not-italic'>

@@ -1,12 +1,14 @@
 import { INestApplication, ValidationPipe } from '@nestjs/common'
 import { Test } from '@nestjs/testing'
 import request from 'supertest'
+import type { Server } from 'node:http'
 
 import { AuthGuard } from '@/auth/guards/auth.guard'
 import { RolesGuard } from '@/auth/guards/roles.guard'
 import { SellerRatingsEnabledGuard } from '@/seller-reviews/guards/seller-ratings-enabled.guard'
 import { SiteSettingsService } from '@/site-settings/site-settings.service'
 import { UserService } from '@/user/user.service'
+import { createHttpAuthFixture, type HttpTestPrincipal } from '../../test/fixtures/http-auth'
 
 import { SellerReportsAdminController } from './seller-reports-admin.controller'
 import { SellerReportsModerationService } from './seller-reports-moderation.service'
@@ -19,11 +21,11 @@ const AD_ID = '1798edb5-4e5a-4a6b-9c7d-8e9f0a1b2c3d'
 // Настоящие гарды и ValidationPipe, как в main.ts; подменены сервисы и поиск
 // пользователя.
 describe('Контроллеры жалоб на продавцов (HTTP)', () => {
-  let app: INestApplication
+  let app: INestApplication<Server>
   let reportsService: { report: jest.Mock }
   let moderationService: Record<'findQueue' | 'getSellerCard' | 'resolve' | 'rollbackReviews', jest.Mock>
   let siteSettingsService: { getFlags: jest.Mock }
-  let signedIn: { id: string; role: 'ADMIN' | 'USER' } | undefined
+  let signedIn: HttpTestPrincipal | undefined
 
   beforeEach(async () => {
     signedIn = undefined
@@ -36,6 +38,7 @@ describe('Контроллеры жалоб на продавцов (HTTP)', () 
     }
     siteSettingsService = { getFlags: jest.fn().mockResolvedValue({ sellerRatings: true }) }
 
+    const auth = createHttpAuthFixture(() => signedIn)
     const moduleRef = await Test.createTestingModule({
       controllers: [SellerReportsController, SellerReportsAdminController],
       providers: [
@@ -47,17 +50,14 @@ describe('Контроллеры жалоб на продавцов (HTTP)', () 
         { provide: SiteSettingsService, useValue: siteSettingsService },
         {
           provide: UserService,
-          useValue: { findById: jest.fn(async () => (signedIn ? { ...signedIn, deletedAt: null } : null)) }
+          useValue: auth.userService
         }
       ]
     }).compile()
 
-    app = moduleRef.createNestApplication()
+    app = moduleRef.createNestApplication<INestApplication<Server>>()
     app.useGlobalPipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
-    app.use((req: { session?: { userId: string } }, _res: unknown, next: () => void) => {
-      if (signedIn) req.session = { userId: signedIn.id }
-      next()
-    })
+    auth.install(app)
     await app.init()
   })
 

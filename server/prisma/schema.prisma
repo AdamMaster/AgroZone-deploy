@@ -256,7 +256,7 @@ model UserSecurityEvent {
   userAgent String? @map("user_agent")
   // Короткая подпись устройства, вычисленная из User-Agent при записи
   // ("Chrome · Windows") — чтобы не разбирать строку UA при каждом показе.
-  device String?
+  device    String?
 
   metadata Json?
 
@@ -676,10 +676,25 @@ model Token {
   @@map("tokens")
 }
 
+enum CategoryStatus {
+  ACTIVE
+  HIDDEN
+  ARCHIVED
+}
+
 model Category {
   id          String  @id @default(uuid())
   name        String
   description String? // 👈 Новое поле
+
+  status       CategoryStatus @default(ACTIVE)
+  isSelectable Boolean        @default(false) @map("is_selectable")
+  version      Int            @default(1)
+  aliases      String[]       @default([])
+
+  redirectToCategoryId String?    @map("redirect_to_category_id")
+  redirectToCategory   Category?  @relation("CategoryRedirect", fields: [redirectToCategoryId], references: [id], onDelete: SetNull)
+  redirectedCategories Category[] @relation("CategoryRedirect")
 
   priceUnits PriceUnit[] @default([ITEM]) @map("price_units")
 
@@ -723,6 +738,7 @@ model Category {
   @@index([slug])
   @@index([fullPath])
   @@index([code])
+  @@index([redirectToCategoryId])
   @@map("categories")
 }
 
@@ -762,24 +778,19 @@ model CategoryFeature {
   description String?
 
   type FeatureType
+  min  Float?
+  max  Float?
 
   required   Boolean @default(false)
   filterable Boolean @default(true)
 
   placeholder String?
 
-  // Единица измерения (для type = NUMBER). Раньше была только одна
-  // строка unit — этого хватало для полей с фиксированной единицей
-  // ("Объём контейнера" -> "л"), но не для полей, где продавец сам
-  // выбирает из нескольких вариантов ("Мощность" -> кВт ИЛИ л.с.), и
-  // seed.ts такие случаи вообще не сохранял (unit оставался null).
-  // units — единственный источник правды на клиенте теперь: первый
-  // элемент массива считается канонической единицей (та, в которой
-  // значение реально хранится в Ad.features — конвертация из
-  // выбранной пользователем единицы происходит на клиенте перед
-  // сохранением, см. dynamic-field.tsx), последующие — альтернативы,
-  // которые можно выбрать при вводе. unit (старое поле) оставлен для
-  // обратной совместимости и не используется новым кодом напрямую.
+  // Units are ordered choices. If all measure one physical dimension, the
+  // first is the canonical storage unit. Mixed dimensions retain the seller's
+  // chosen unit in Ad.features[name + '__unit']; no cross-dimension conversion.
+  // The runtime catalogue supplies conversion factors and aliases from
+  // measurement-units.ts. The old unit column is retained for compatibility.
   unit  String?
   units String[] @default([])
 
@@ -790,6 +801,7 @@ model CategoryFeature {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  @@unique([categoryId, name])
   @@index([categoryId])
   @@index([categoryId, sortOrder])
   @@map("category_features")
@@ -809,6 +821,8 @@ model Ad {
   title       String
   description String    @db.Text
   price       BigInt?
+  priceFrom   Boolean   @default(false) @map("price_from")
+  vatIncluded Boolean?  @map("vat_included")
   unit        PriceUnit @default(ITEM)
   images      String[]
   address     String
@@ -1309,17 +1323,17 @@ model DealerFeed {
   // просто "синхронизировано", а что конкретно произошло (см.
   // DealerFeedSyncService.syncOne), и чтобы админ мог разобраться в
   // проблемном фиде, не читая логи контейнера.
-  lastSyncAt            DateTime? @map("last_sync_at")
-  lastSyncError         String?   @map("last_sync_error") @db.Text
-  lastSyncItemsTotal    Int?      @map("last_sync_items_total")
-  lastSyncItemsCreated  Int?      @map("last_sync_items_created")
-  lastSyncItemsUpdated  Int?      @map("last_sync_items_updated")
-  lastSyncItemsRemoved  Int?      @map("last_sync_items_removed")
-  lastSyncItemsFailed   Int?      @map("last_sync_items_failed")
+  lastSyncAt           DateTime? @map("last_sync_at")
+  lastSyncError        String?   @map("last_sync_error") @db.Text
+  lastSyncItemsTotal   Int?      @map("last_sync_items_total")
+  lastSyncItemsCreated Int?      @map("last_sync_items_created")
+  lastSyncItemsUpdated Int?      @map("last_sync_items_updated")
+  lastSyncItemsRemoved Int?      @map("last_sync_items_removed")
+  lastSyncItemsFailed  Int?      @map("last_sync_items_failed")
   // Список ошибок по конкретным позициям ([{externalId, title, reason}]) —
   // отдельно от lastSyncError (который про фид целиком: недоступен урл,
   // невалидный XML и т.п.), см. комментарий в DealerFeedSyncService.
-  lastSyncItemErrors    Json?     @map("last_sync_item_errors")
+  lastSyncItemErrors   Json?     @map("last_sync_item_errors")
 
   subscriptions DealerSubscription[]
   ads           Ad[]
@@ -1687,6 +1701,7 @@ model RuCity {
 
 enum PriceUnit {
   ITEM
+  PIECE
   TON
   KG
   LITER

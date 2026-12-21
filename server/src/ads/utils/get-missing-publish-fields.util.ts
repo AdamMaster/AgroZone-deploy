@@ -13,8 +13,7 @@ export interface PublishableAdFields {
 const REQUIRED_FIELDS: ReadonlyArray<{ label: string; isFilled: (ad: PublishableAdFields) => boolean }> = [
   { label: 'название', isFilled: ad => ad.title.trim().length >= AD_TITLE_MIN_LENGTH },
   { label: 'описание', isFilled: ad => ad.description.trim().length >= AD_DESCRIPTION_MIN_LENGTH },
-  { label: 'адрес', isFilled: ad => ad.address.trim().length >= AD_ADDRESS_MIN_LENGTH },
-  { label: 'номер телефона', isFilled: ad => ad.phone.length > 0 }
+  { label: 'адрес', isFilled: ad => ad.address.trim().length >= AD_ADDRESS_MIN_LENGTH }
 ]
 
 // Названия незаполненных полей (по-русски, для сообщения пользователю);

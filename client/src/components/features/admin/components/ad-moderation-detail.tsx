@@ -15,8 +15,9 @@ import { useCategoryFeatures } from '@/components/features/categories/hooks/use-
 import { Avatar, AvatarFallback, Button, ButtonBack, Heading, Loading, MultilineText } from '@/components/ui'
 
 import { AD_STATUS_LABELS } from '@/shared/constants/ad-statuses'
-import { PRICE_UNITS } from '@/shared/constants/units'
+import { priceUnitPhrase } from '@/shared/constants/units'
 import { findCategoryById, formatFeatureValue, formatPhoneNumber, getPathToCategory } from '@/shared/utils'
+import { formatPrice } from '@/shared/utils/format-price'
 import { photoVariantUrl } from '@/shared/utils/photo-variants'
 
 import { cn } from '@/lib/utils'
@@ -187,9 +188,9 @@ export const AdModerationDetail = ({ id }: AdModerationDetailProps) => {
 
         <div className='text-white'>
           <p className='mb-4 text-xl font-bold sm:text-2xl'>
-            {ad.price ? `${ad.price.toLocaleString('ru-RU')} ₽` : 'Цена договорная'}
-            {ad.price && ad.unit && ad.unit !== 'ITEM' && PRICE_UNITS[ad.unit] && (
-              <span className='block text-sm font-normal text-gray-500'>за {PRICE_UNITS[ad.unit].toLowerCase()}</span>
+            {formatPrice(ad.price, ad.priceFrom)}
+            {!!ad.price && priceUnitPhrase(ad.unit) && (
+              <span className='block text-sm font-normal text-gray-500'>{priceUnitPhrase(ad.unit)}</span>
             )}
           </p>
           <div className='mb-8 flex gap-1.5'>

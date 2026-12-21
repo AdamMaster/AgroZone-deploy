@@ -68,6 +68,7 @@ export interface ValidatedFeedOffer {
   description: string
   price: number
   categoryId: string
+  categorySelectable: boolean
   address: string
   phone: string
   pictures: string[]

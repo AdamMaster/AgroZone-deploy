@@ -5,7 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Controller, useForm } from 'react-hook-form'
+import { Controller, useForm, useWatch } from 'react-hook-form'
 
 import { useCategoryFeatures } from '@/components/features/categories/hooks/use-category-features'
 import {
@@ -20,13 +20,13 @@ import {
   Input,
   InputGroup,
   Label,
-  Loading,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue
 } from '@/components/ui'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 
 import { PRICE_UNITS } from '@/shared/constants/units'
@@ -35,7 +35,9 @@ import { findCategoryById, formatPhoneNumber, getPathToCategory } from '@/shared
 
 import { CreateAdSchema, DRAFT_REQUIRED_FIELDS, DraftAdFieldsSchema, TypeCreateAdSchema } from '../schemes'
 import { ICategory, ICategoryFeature } from '../types/ad.types'
-import { normalizeFeatureUnits } from '../utils/normalize-feature-units'
+import { validateFeatureBounds } from '../utils/feature-bounds'
+import { normalizeFeatureUnits, restoreSellerUnits } from '../utils/normalize-feature-units'
+import { isLooseSupply, packageLabel } from '../utils/packaging'
 import { reconcileCategoryFeatures } from '../utils/reconcile-category-features'
 import { CategoryBreadcrumbs } from './category-breadcrumbs'
 import { CategoryCascader } from './category-cascader'
@@ -78,8 +80,15 @@ export const AdForm = ({
   onSaveDraft
 }: AdFormProps) => {
   const isEdit = !!initialData
-  const [features, setFeatures] = useState<ICategoryFeature[]>([])
-  const [priceUnits, setPriceUnits] = useState<string[]>(['ITEM'])
+  const [chosenFeatures, setFeatures] = useState<ICategoryFeature[]>([])
+  const [chosenUnits, setPriceUnits] = useState<string[]>(['ITEM'])
+  const { features: editFeatures } = useCategoryFeatures(initialData?.categoryId)
+  const features = isEdit ? editFeatures : chosenFeatures
+  const editUnits = initialData?.categoryId
+    ? findCategoryById(categories, initialData.categoryId)?.priceUnits
+    : undefined
+  const units = editUnits?.length ? editUnits : chosenUnits
+  const priceUnits = initialData?.unit && !units.includes(initialData.unit) ? [...units, initialData.unit] : units
   const [step, setStep] = useState(isEdit ? 2 : 1)
   // Идёт сжатие выбранных фото (см. PhotoUploader) — отправлять форму или
   // сохранять черновик рано, иначе новые снимки в запрос не попадут.
@@ -103,22 +112,39 @@ export const AdForm = ({
       title: '',
       images: [],
       price: undefined,
+      priceFrom: false,
       address: '',
       lat: 0,
       lng: 0,
       phone: '',
       description: '',
       categoryId: '',
-      categoryFeatures: {},
-      ...initialData
+      ...initialData,
+      categoryFeatures: restoreSellerUnits(initialData?.categoryFeatures ?? {})
     }
   })
 
   useEffect(() => {
-    if (!initialData?.phone && user?.primaryPhone && !form.getValues('phone')) {
+    if (!initialData && user?.primaryPhone && !form.getValues('phone')) {
       form.setValue('phone', formatPhoneNumber(user.primaryPhone))
     }
   }, [user, initialData, form])
+
+  const categoryId = useWatch({ control: form.control, name: 'categoryId' })
+  const pack = features.find(f => f.aliases)
+  const packaging = useWatch({
+    control: form.control,
+    name: `categoryFeatures.${pack?.name ?? 'packaging_type'}` as const
+  })
+  const loose = isLooseSupply(packaging, pack?.aliases)
+  const visible = features.filter(f => {
+    if (f.perPack && loose) return false
+    if (!f.additional && !f.legacy) return true
+    if (f.perPack && (!pack || (Array.isArray(packaging) ? packaging.length > 0 : !!packaging))) return true
+    const saved = form.getValues('categoryFeatures')?.[f.name]
+    return saved != null && saved !== '' && (!Array.isArray(saved) || saved.length > 0)
+  })
+  const mainFields = visible.map(f => packageLabel(f, packaging, pack?.aliases))
 
   const handleBack = () => {
     setStep(1)
@@ -128,7 +154,7 @@ export const AdForm = ({
 
   const withNormalizedUnits = <T extends { categoryFeatures?: Record<string, unknown> }>(values: T): T => ({
     ...values,
-    categoryFeatures: normalizeFeatureUnits(values.categoryFeatures, features)
+    categoryFeatures: normalizeFeatureUnits(values.categoryFeatures, features, initialData?.categoryFeatures)
   })
 
   const canSaveDraft = (!isEdit || isDraft) && !!onSaveDraft
@@ -144,11 +170,20 @@ export const AdForm = ({
         return
       }
 
+      form.clearErrors('categoryFeatures')
+      if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
       onSaveDraft(withNormalizedUnits(values))
     })
-  const handleSubmitForm = form.handleSubmit(values => onSubmit(withNormalizedUnits(values)))
+  const handleSubmitForm = form.handleSubmit(values => {
+    if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
+    return onSubmit(withNormalizedUnits(values))
+  })
   const handleSubmitAndPublish =
-    onSubmitAndPublish && form.handleSubmit(values => onSubmitAndPublish(withNormalizedUnits(values)))
+    onSubmitAndPublish &&
+    form.handleSubmit(values => {
+      if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
+      return onSubmitAndPublish(withNormalizedUnits(values))
+    })
 
   const handleTopBarBack = () => {
     if (isEdit) return router.push('/profile/settings/ads')
@@ -156,34 +191,8 @@ export const AdForm = ({
     return router.back()
   }
 
-  const { features: editCategoryFeatures } = useCategoryFeatures(isEdit ? initialData?.categoryId : undefined)
-
-  useEffect(() => {
-    if (isEdit && editCategoryFeatures.length) {
-      setFeatures(editCategoryFeatures)
-    }
-  }, [isEdit, editCategoryFeatures])
-
   useEffect(() => {
     if (isEdit && initialData?.categoryId) {
-      const findCategory = (cats: ICategory[]): ICategory | undefined => {
-        for (const cat of cats) {
-          if (cat.id === initialData.categoryId) return cat
-
-          if (cat.children) {
-            const found = findCategory(cat.children)
-
-            if (found) return found
-          }
-        }
-      }
-
-      const category = findCategory(categories)
-
-      if (category?.priceUnits?.length) {
-        setPriceUnits(category.priceUnits)
-      }
-
       const path = getPathToCategory(categories, initialData.categoryId)
 
       const pathNames = path.map(id => findCategoryById(categories, id)?.name).filter(Boolean) as string[]
@@ -284,7 +293,19 @@ export const AdForm = ({
                   render={({ field, fieldState }) => (
                     <Field data-invalid={fieldState.invalid} isInvalid={fieldState.invalid}>
                       <InputGroup>
-                        <Label>Цена</Label>
+                        <div className='mb-2.5 flex h-3.5 items-center gap-3 sm:mb-3'>
+                          <Label className='mb-0 sm:mb-0'>Цена</Label>
+                          <Controller
+                            name='priceFrom'
+                            control={form.control}
+                            render={({ field: from }) => (
+                              <label className='inline-flex cursor-pointer items-center gap-2 text-sm leading-none'>
+                                <Checkbox checked={!!from.value} onCheckedChange={from.onChange} />
+                                <span>От</span>
+                              </label>
+                            )}
+                          />
+                        </div>
                         <Input
                           className='h-11 sm:h-12'
                           {...field}
@@ -326,6 +347,31 @@ export const AdForm = ({
                   )}
                 />
               </div>
+              <Controller
+                name='vatIncluded'
+                control={form.control}
+                render={({ field }) => (
+                  <fieldset>
+                    <legend className='mb-2 text-sm font-medium'>НДС</legend>
+                    <div className='flex gap-2'>
+                      {[true, false].map(value => {
+                        const selected = field.value === value
+                        return (
+                          <button
+                            key={String(value)}
+                            type='button'
+                            aria-pressed={selected}
+                            onClick={() => field.onChange(selected ? null : value)}
+                            className='border-border bg-background hover:bg-muted aria-pressed:border-secondary aria-pressed:bg-secondary min-h-11 rounded-full border px-4 py-2 text-sm aria-pressed:text-white'
+                          >
+                            {value ? 'С НДС' : 'Без НДС'}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </fieldset>
+                )}
+              />
               <Controller
                 name='description'
                 control={form.control}
@@ -414,7 +460,7 @@ export const AdForm = ({
                   </Field>
                 )}
               />
-              {features.map(f => (
+              {mainFields.map(f => (
                 <DynamicField key={f.name} feature={f} control={form.control} />
               ))}
             </FieldGroup>
@@ -439,10 +485,17 @@ export const AdForm = ({
               variant='secondary'
               size='lg'
               type='button'
-              disabled={!form.watch('categoryId')}
-              onClick={() => setStep(2)}
+              onClick={() => {
+                if (!form.getValues('categoryId')) {
+                  form.setValue('categoryId', 'cat_001g8zu')
+                  form.setValue('unit', 'ITEM')
+                  setPriceUnits(['ITEM'])
+                  setFeatures([])
+                }
+                setStep(2)
+              }}
             >
-              Продолжить
+              {categoryId ? 'Продолжить' : 'Продолжить в разделе «Прочее»'}
             </Button>
           )}
           {step === 2 && (

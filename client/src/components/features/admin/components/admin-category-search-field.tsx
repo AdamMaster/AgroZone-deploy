@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react'
 import { useCategorySearchSuggest } from '@/components/features/categories/hooks/use-category-search-suggest'
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandList, Loading } from '@/components/ui'
 
-import { findCategoryById, flattenCategories, getPathToCategory } from '@/shared/utils'
+import { findCategoryById, flattenCategories, getPathToCategory, selectableCategoryTree } from '@/shared/utils'
 
 import { cn } from '@/lib/utils'
 
@@ -59,15 +59,19 @@ export const AdminCategorySearchField = ({
   // промежуточных категорий выбрать нельзя в принципе — в поиске всегда
   // только листья, поэтому фильтрация по !cat.hasChildren не зависит от
   // ширины экрана (isMobile), она такая всегда.
-  const flatLeafCategories = useMemo(() => flattenCategories(categories).filter(cat => !cat.hasChildren), [categories])
+  const flatLeafCategories = useMemo(
+    () => flattenCategories(selectableCategoryTree(categories)).filter(cat => !cat.hasChildren),
+    [categories]
+  )
   const otherCategory = useMemo(() => categories.find(c => c.name === 'Прочее'), [categories])
-  const { suggestions: semanticSuggestions, isLoading: isSemanticLoading } = useCategorySearchSuggest(searchTerm)
+  const { suggestions, isLoading: isSemanticLoading } = useCategorySearchSuggest(searchTerm)
+  const semanticSuggestions = suggestions.filter(suggestion => flatLeafCategories.some(cat => cat.id === suggestion.id))
   const loadCategoryFeatures = useCategoryFeaturesLoader()
 
   const filteredCategories = useMemo(() => {
     const term = searchTerm.trim().toLowerCase()
     if (!term) return flatLeafCategories
-    return flatLeafCategories.filter(cat => cat.path.join(' ').toLowerCase().includes(term))
+    return flatLeafCategories.filter(cat => cat.searchTerms.join(' ').toLowerCase().includes(term))
   }, [flatLeafCategories, searchTerm])
 
   const isShowingSemanticSuggestions = filteredCategories.length === 0 && semanticSuggestions.length > 0

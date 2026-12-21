@@ -1,0 +1,1 @@
+ALTER TABLE "ads" ADD COLUMN "price_from" BOOLEAN NOT NULL DEFAULT false;

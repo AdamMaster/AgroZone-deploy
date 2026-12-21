@@ -1,4 +1,5 @@
 import { CatalogFiltersState, FeatureFilterValue, FeatureFiltersMap } from '../types/filter.types'
+import { parseVatFilter } from './vat-filter'
 
 // Вынесено из use-catalog-filters.ts (без изменений в логике парсинга) в
 // отдельный файл БЕЗ 'use client' — чтобы серверный компонент страницы
@@ -43,6 +44,7 @@ export const EMPTY_STATE: CatalogFiltersState = {
   unit: undefined,
   minPrice: undefined,
   maxPrice: undefined,
+  vat: undefined,
   regionIsoCode: undefined,
   localityFiasId: undefined,
   sellerType: undefined,
@@ -62,6 +64,7 @@ export const parseCatalogFiltersFromSearchParams = (searchParams: URLSearchParam
   unit: searchParams.get('unit') ?? undefined,
   minPrice: searchParams.get('minPrice') ?? undefined,
   maxPrice: searchParams.get('maxPrice') ?? undefined,
+  vat: parseVatFilter(searchParams.get('vat')),
   regionIsoCode: searchParams.get('regionIsoCode') ?? undefined,
   localityFiasId: searchParams.get('localityFiasId') ?? undefined,
   sellerType: searchParams.get('sellerType') ?? undefined,

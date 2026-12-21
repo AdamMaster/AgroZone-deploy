@@ -2,13 +2,15 @@ import type { AdsSortBy } from '@/features/ads/types/ad.types'
 
 import type { SellerType } from '@/shared/constants/seller-types'
 
+import type { VatFilter } from '../lib/vat-filter'
+
 // Значение фильтра по одной характеристике категории — форма зависит от
 // CategoryFeature.type, как и на сайте (FeatureFilterValue):
 //  - SELECT / MULTI_SELECT — выбранные варианты (совпадение по ИЛИ);
 //  - NUMBER — диапазон;
 //  - BOOLEAN — true: только «да».
 // Сервер разбирает это в AdsService.resolveFeatureFilters.
-export type FeatureFilterValue = string[] | { min?: number; max?: number } | boolean
+export type FeatureFilterValue = string[] | { min?: number; max?: number; unit?: string } | boolean
 
 export type FeatureFiltersMap = Readonly<Record<string, FeatureFilterValue>>
 
@@ -36,6 +38,7 @@ export interface CatalogFilters extends LocationFilterValue, RadiusFilterValue {
   unit?: string
   minPrice?: string
   maxPrice?: string
+  vat?: VatFilter
   sellerType?: SellerType
   features: FeatureFiltersMap
 }

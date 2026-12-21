@@ -1,4 +1,8 @@
+import { OptionalAdPrice } from './optional-ad-price'
+import { OptionalPriceFrom } from './optional-price-from'
+import { OptionalVat } from './optional-vat'
 import { IsNotEmpty, IsNumber, IsObject, IsOptional, IsString, IsArray, IsEnum, Length } from 'class-validator'
+import { ValidateIf } from 'class-validator'
 import { IsPhoneNumberString } from '@/libs/common/decorators/is-phone-number-string.decorator'
 import { Transform } from 'class-transformer'
 import { PriceUnit, Prisma } from '@/generated/prisma/client'
@@ -12,10 +16,14 @@ export class CreateAdDto {
   @IsNotEmpty()
   description!: string
 
-  @Transform(({ value }) => (value !== '' && value !== null && value !== undefined ? Number(value) : undefined))
-  @IsNumber()
-  @IsOptional()
-  price?: number
+  @OptionalAdPrice()
+  price?: number | null
+
+  @OptionalPriceFrom()
+  priceFrom?: boolean
+
+  @OptionalVat()
+  vatIncluded?: boolean | null
 
   @IsOptional()
   @IsEnum(PriceUnit)
@@ -74,6 +82,7 @@ export class CreateAdDto {
   // buildAdFormData.ts вообще не отправлял phone (см. отдельный фикс там).
   @IsOptional()
   @IsString({ message: 'Номер телефона должен быть строкой.' })
+  @ValidateIf((_, value) => value !== '')
   @IsPhoneNumberString()
   phone?: string
 

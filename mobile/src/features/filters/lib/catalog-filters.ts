@@ -10,6 +10,7 @@ import type {
   LocationFilterValue,
   RadiusFilterValue
 } from '../types/filter.types'
+import { parseVatFilter } from './vat-filter'
 
 // Имена параметров — те же, что в адресе каталога сайта
 // (use-catalog-filters.ts), чтобы ссылки сайта и приложения совпадали.
@@ -18,6 +19,7 @@ const SCALAR_PARAMS = [
   'unit',
   'minPrice',
   'maxPrice',
+  'vat',
   'regionIsoCode',
   'localityFiasId',
   'sellerType',
@@ -112,6 +114,7 @@ export function parseCatalogFilters(params: RouteParams): CatalogFilters {
     unit: firstParam(params.unit),
     minPrice: firstParam(params.minPrice),
     maxPrice: firstParam(params.maxPrice),
+    vat: parseVatFilter(firstParam(params.vat)),
     regionIsoCode: firstParam(params.regionIsoCode),
     localityFiasId: firstParam(params.localityFiasId),
     sellerType: isSellerType(sellerType) ? sellerType : undefined,
@@ -145,6 +148,7 @@ export function hasActiveFilters(filters: CatalogFilters): boolean {
     filters.unit ||
     filters.minPrice ||
     filters.maxPrice ||
+    filters.vat ||
     filters.regionIsoCode ||
     filters.localityFiasId ||
     filters.sellerType ||
@@ -180,10 +184,12 @@ export function toAdsFilters({ categoryId, search, filters }: ToAdsFiltersInput)
 export function withFeatureValue(
   features: FeatureFiltersMap,
   name: string,
-  value: FeatureFilterValue | undefined
+  value: FeatureFilterValue | undefined,
+  legacyKeys: readonly string[] = []
 ): FeatureFiltersMap {
-  if (value !== undefined && !isEmptyFeatureValue(value)) return { ...features, [name]: value }
-
-  const { [name]: _removed, ...rest } = features
-  return rest
+  const result = { ...features }
+  for (const alias of legacyKeys) delete result[alias]
+  if (value !== undefined && !isEmptyFeatureValue(value)) result[name] = value
+  else delete result[name]
+  return result
 }

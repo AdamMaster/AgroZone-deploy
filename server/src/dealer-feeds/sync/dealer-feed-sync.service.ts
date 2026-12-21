@@ -91,7 +91,7 @@ export class DealerFeedSyncService {
 
     const existingAds = await this.prisma.ad.findMany({
       where: { dealerFeedId: feed.id },
-      select: { id: true, externalId: true, images: true, feedSourceImages: true, status: true }
+      select: { id: true, externalId: true, images: true, feedSourceImages: true, status: true, categoryId: true }
     })
     const existingByExternalId = new Map(existingAds.map(ad => [ad.externalId as string, ad]))
 
@@ -172,8 +172,12 @@ export class DealerFeedSyncService {
   private async upsertOffer(
     feedId: string,
     offer: ValidatedFeedOffer,
-    existing: { id: string; images: string[]; feedSourceImages: Prisma.JsonValue } | null
+    existing: { id: string; images: string[]; feedSourceImages: Prisma.JsonValue; categoryId: string } | null
   ): Promise<string | null> {
+    if (!offer.categorySelectable && (!existing || existing.categoryId !== offer.categoryId)) {
+      return 'Категория недоступна для размещения новых объявлений'
+    }
+
     const geocoded = await this.geocoding.geocode(offer.address)
 
     if (!geocoded) {

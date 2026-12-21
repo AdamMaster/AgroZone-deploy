@@ -98,6 +98,7 @@ export function PromoteAdScreen({ id }: { id: string }) {
             // Выбранный значок показываем сразу; иначе — тот, что ещё действует.
             badge={form.selected.has('BADGE') ? form.selectedBadge : (getActiveBadge(ad) ?? undefined)}
             price={ad.price}
+            priceFrom={ad.priceFrom}
             isPriceHighlighted={
               form.selected.has('PRICE_HIGHLIGHT') || isFutureDate(ad.priceHighlightUntil) || isOwnerPremium
             }

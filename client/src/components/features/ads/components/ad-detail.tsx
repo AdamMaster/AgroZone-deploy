@@ -1,7 +1,7 @@
 'use client'
 
 import { useAppModal } from '@/store'
-import { Crown, Edit, Ellipsis, Heart, ImageIcon, MapPin, Pencil, Phone, Share2 } from 'lucide-react'
+import { Crown, Edit, Ellipsis, Heart, ImageIcon, MapPin, Share2 } from 'lucide-react'
 import dynamic from 'next/dynamic'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -11,19 +11,10 @@ import Zoom from 'yet-another-react-lightbox/plugins/zoom'
 
 import { UserType } from '@/components/features/auth/types'
 import { SellerRatingSummary } from '@/components/features/sellers/components/seller-rating'
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-  Button,
-  ButtonBack,
-  Heading,
-  MultilineText,
-  Skeleton
-} from '@/components/ui'
+import { Button, ButtonBack, Heading, MultilineText, Skeleton } from '@/components/ui'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 
-import { PRICE_UNITS } from '@/shared/constants/units'
+import { priceUnitPhrase } from '@/shared/constants/units'
 import { USER_TYPE_LABELS } from '@/shared/constants/user-types'
 import { useProfile } from '@/shared/hooks'
 import {
@@ -37,6 +28,7 @@ import {
   isTouchDevice,
   pluralizeRu
 } from '@/shared/utils'
+import { formatPrice, formatVat } from '@/shared/utils/format-price'
 import { photoVariantUrl } from '@/shared/utils/photo-variants'
 
 import { cn } from '@/lib/utils'
@@ -539,12 +531,11 @@ export const AdDetail = ({
             <div className='relative mb-4 flex items-start justify-between gap-2'>
               <p className='text-xl font-bold sm:text-2xl'>
                 <span className={cn(isPriceHighlighted && AD_PRICE_HIGHLIGHT_CLASS)}>
-                  {ad.price ? `${ad.price.toLocaleString('ru-RU')} ₽` : 'Цена договорная'}
+                  {formatPrice(ad.price, ad.priceFrom)}
+                  {ad.vatIncluded != null && ' ' + formatVat(ad.vatIncluded)}
                 </span>
-                {ad.price && ad.unit && ad.unit !== 'ITEM' && PRICE_UNITS[ad.unit] && (
-                  <span className='block text-sm font-normal text-gray-500'>
-                    за {PRICE_UNITS[ad.unit].toLowerCase()}
-                  </span>
+                {!!ad.price && priceUnitPhrase(ad.unit) && (
+                  <span className='block text-sm font-normal text-gray-500'>{priceUnitPhrase(ad.unit)}</span>
                 )}
               </p>
               {isPublished && (
@@ -584,21 +575,23 @@ export const AdDetail = ({
                 )
               ) : (
                 <div className='flex gap-1.5 sm:flex-col lg:flex-row'>
-                  <Button
-                    variant='default'
-                    size='lg'
-                    className='h-13! grow px-8'
-                    onClick={revealedPhone ? undefined : handleShowPhone}
-                    disabled={isRevealingPhone}
-                    nativeButton={!revealedPhone}
-                    render={revealedPhone ? <a href={`tel:+${revealedPhone}`} /> : undefined}
-                  >
-                    {revealedPhone
-                      ? formatPhoneNumber(revealedPhone)
-                      : isRevealingPhone
-                        ? 'Показ номера…'
-                        : 'Показать телефон'}
-                  </Button>
+                  {ad.hasPhone !== false && (
+                    <Button
+                      variant='default'
+                      size='lg'
+                      className='h-13! grow px-8'
+                      onClick={revealedPhone ? undefined : handleShowPhone}
+                      disabled={isRevealingPhone}
+                      nativeButton={!revealedPhone}
+                      render={revealedPhone ? <a href={`tel:+${revealedPhone}`} /> : undefined}
+                    >
+                      {revealedPhone
+                        ? formatPhoneNumber(revealedPhone)
+                        : isRevealingPhone
+                          ? 'Показ номера…'
+                          : 'Показать телефон'}
+                    </Button>
+                  )}
                   <Button size='lg' variant='secondary' className='h-13! px-8' onClick={handleWriteClick}>
                     Написать
                   </Button>

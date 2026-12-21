@@ -12,10 +12,12 @@ import { useCategoryFeatures } from '../../categories/hooks/use-category-feature
 import { useCurrentCategory } from '../../categories/hooks/use-current-category'
 import { ICategory } from '../../categories/types'
 import { useCatalogFilters } from '../hooks/use-catalog-filters'
+import { readFeatureFilterValue } from '../utils/feature-filter-keys'
 import { getEffectivePriceUnits, getEffectivePriceUnitsForAll } from '../utils/price-units'
 import { FilterFeatureField } from './filter-feature-field'
 import { LocationFilterSection } from './location-filter-section'
 import { SubcategoryList } from './subcategory-list'
+import { VatFilterSection } from './vat-filter-section'
 
 interface FilterProps {
   categories: ICategory[]
@@ -55,6 +57,7 @@ export const Filter = ({ categories, filters }: FilterProps) => {
           <SubcategoryList categories={categories} onSelect={filters.selectCategory} />
 
           <PriceRangeFilter filters={filters} priceUnits={getEffectivePriceUnitsForAll(categories)} />
+          <VatFilterSection value={filters.vat} onChange={vat => filters.update({ vat })} />
 
           <LocationFilterSection
             value={{
@@ -87,6 +90,7 @@ export const Filter = ({ categories, filters }: FilterProps) => {
       )}
       <aside className='grid grid-cols-1 gap-6'>
         <PriceRangeFilter filters={filters} priceUnits={getEffectivePriceUnits(category)} />
+        <VatFilterSection value={filters.vat} onChange={vat => filters.update({ vat })} />
 
         {!isLeafCategory && <SubcategoryList categories={category.children ?? []} onSelect={filters.selectCategory} />}
 
@@ -108,8 +112,8 @@ export const Filter = ({ categories, filters }: FilterProps) => {
           <FilterFeatureField
             key={feature.id}
             feature={feature}
-            value={filters.features[feature.name]}
-            onChange={value => filters.setFeatureValue(feature.name, value)}
+            value={readFeatureFilterValue(filters.features, feature)}
+            onChange={value => filters.setFeatureValue(feature.name, value, feature.legacyKeys)}
           />
         ))}
       </aside>

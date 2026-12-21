@@ -15,8 +15,12 @@ import {
   SelectValue
 } from '@/components/ui'
 
+import { normalizeUnit } from '@/shared/utils/unit-conversion'
+
 import { TypeCreateAdSchema } from '../schemes'
 import { ICategoryFeature } from '../types/ad.types'
+import { selectedOptions } from '../utils/packaging'
+import { PackageValuesInput } from './package-values-input'
 
 interface DynamicFieldProps {
   feature: ICategoryFeature
@@ -38,13 +42,16 @@ export const DynamicField = ({ feature, control }: DynamicFieldProps) => {
                 onValueChange={(val: string | null) => {
                   field.onChange(val === 'none' ? null : val)
                 }}
-                value={field.value ? String(field.value) : null}
+                value={selectedOptions(feature, field.value).selected[0] ?? null}
               >
                 <SelectTrigger className='h-11! px-4 sm:h-12!'>
                   <SelectValue placeholder='Не выбрано' />
                 </SelectTrigger>
                 <SelectContent alignItemWithTrigger={false} align='start'>
-                  {feature.options?.map((opt: string) => (
+                  <SelectItem value='none' className='rounded-none px-4'>
+                    Не выбрано
+                  </SelectItem>
+                  {selectedOptions(feature, field.value).options.map((opt: string) => (
                     <SelectItem key={opt} value={String(opt)} className='rounded-none px-4'>
                       {opt}
                     </SelectItem>
@@ -53,8 +60,8 @@ export const DynamicField = ({ feature, control }: DynamicFieldProps) => {
               </Select>
             ) : feature.type === 'MULTI_SELECT' ? (
               <div className='flex flex-wrap gap-2'>
-                {feature.options?.map(option => {
-                  const values: string[] = field.value ?? []
+                {selectedOptions(feature, field.value).options.map(option => {
+                  const values = selectedOptions(feature, field.value).selected
                   const checked = values.includes(option)
 
                   return (
@@ -85,34 +92,30 @@ export const DynamicField = ({ feature, control }: DynamicFieldProps) => {
                 <span className='text-sm'>{feature.label}</span>
               </label>
             ) : feature.type === 'NUMBER' ? (
-              // "Калибр/размер" (см. AGRO_FRESH_FEATURES в server/prisma/data/
-              // categories.ts) — единственная NUMBER-характеристика, где
-              // продавцу нужно указать сразу НЕСКОЛЬКО значений (он может
-              // продавать сразу несколько калибров одной культуры), а не одно
-              // число, как у остальных NUMBER-полей. Переопределяем обычный
-              // числовой инпут на текстовое поле по имени фичи — тот же приём,
-              // что уже применён к полю "year" в filter-feature-field.tsx
-              // (там по имени поля подставляется YearRangeField вместо
-              // обычного NumberRangeField). Тип фичи в базе остаётся NUMBER
-              // намеренно: страница поиска показывает для калибра тот же
-              // фильтр "От"/"До", что и для любой другой числовой
-              // характеристики, без единой правки на клиенте — см.
-              // AdsService.resolveFeatureFilters на сервере, который теперь
-              // понимает и старое одиночное число, и новый массив.
+              // Калибр допускает значения с «+», варианты фасовки — положительные числа.
               feature.name === 'caliber' ? (
                 <CaliberInput field={field} unit={feature.units?.[0]} />
               ) : (
-                <div className='flex items-center gap-2'>
-                  <Input
-                    className='h-11! px-4 sm:h-12!'
-                    {...field}
-                    type='number'
-                    value={field.value === null || field.value === undefined ? '' : String(field.value)}
-                    onChange={e => {
-                      const val = e.target.value
-                      field.onChange(val === '' ? null : Number(val))
-                    }}
-                  />
+                <div
+                  className={
+                    feature.perPack ? 'flex w-full flex-col items-start gap-2 sm:flex-row' : 'flex items-center gap-2'
+                  }
+                >
+                  {feature.perPack ? (
+                    <PackageValuesInput value={field.value} onChange={field.onChange} label={feature.label} />
+                  ) : (
+                    <Input
+                      className='h-11! px-4 sm:h-12!'
+                      {...field}
+                      type='number'
+                      step='any'
+                      value={field.value === null || field.value === undefined ? '' : String(field.value)}
+                      onChange={e => {
+                        const val = e.target.value
+                        field.onChange(val === '' ? null : Number(val))
+                      }}
+                    />
+                  )}
                   {!!feature.units?.length &&
                     (feature.units.length === 1 ? (
                       <span className='shrink-0 text-sm text-gray-500'>{feature.units[0]}</span>
@@ -120,11 +123,11 @@ export const DynamicField = ({ feature, control }: DynamicFieldProps) => {
                       <Controller
                         name={`categoryFeatures.${feature.name}__unit`}
                         control={control}
-                        defaultValue={feature.units[0]}
                         render={({ field: unitField }) => (
                           <div className='flex shrink-0 gap-1'>
                             {feature.units!.map(u => {
-                              const selected = (unitField.value ?? feature.units![0]) === u
+                              const selected =
+                                normalizeUnit(String(unitField.value ?? feature.units![0]), feature.unitAliases) === u
 
                               return (
                                 <button

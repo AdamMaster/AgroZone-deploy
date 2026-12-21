@@ -6,5 +6,5 @@ export const normalizePrice = (price: string): string => price.replace(/\s/g, ''
 export const isValidPrice = (price: string): boolean => {
   const normalized = normalizePrice(price)
 
-  return normalized === '' || /^\d+(\.\d+)?$/.test(normalized)
+  return normalized === '' || (/^\d+(\.\d+)?$/.test(normalized) && Number(normalized) <= Number.MAX_SAFE_INTEGER)
 }
