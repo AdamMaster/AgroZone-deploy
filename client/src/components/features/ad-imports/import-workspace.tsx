@@ -5,6 +5,7 @@ import { ChevronRight, Plus, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 
 import { Button, Skeleton } from '@/components/ui'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 
 import { toastMessageHandler } from '@/shared/utils'
 
@@ -26,6 +27,7 @@ export function ImportWorkspace() {
   const [page, setPage] = useState(1)
   const [batch, open] = useState<Batch | null>(null)
   const [importing, setImporting] = useState(false)
+  const [toRemove, setToRemove] = useState<Parameters<typeof imports.remove>[0] | null>(null)
   const client = useQueryClient()
   const refresh = () => client.invalidateQueries({ queryKey: ['ad-imports'] })
   const list = useQuery({ queryKey: ['ad-imports', page], queryFn: () => imports.list(page), enabled: !batch })
@@ -38,6 +40,7 @@ export function ImportWorkspace() {
     mutationFn: imports.remove,
     onError: toastMessageHandler,
     onSuccess: () => {
+      setToRemove(null)
       if (list.data?.length === 1 && page > 1) setPage(page - 1)
       return refresh()
     }
@@ -60,7 +63,7 @@ export function ImportWorkspace() {
       <p className='text-gray-600'>
         Одна строка — одно объявление. Категорию и местоположение можно выбрать сразу для нескольких товаров.
       </p>
-      <div className='bg-background flex flex-wrap items-center gap-2 rounded-xl border p-3'>
+      <div className='bg-background flex flex-wrap items-center gap-2'>
         <Button variant='secondary' disabled={pending} onClick={() => start.mutate(undefined)}>
           <Plus />
           Создать таблицу
@@ -134,12 +137,7 @@ export function ImportWorkspace() {
                           disabled={pending}
                           title='Удалить таблицу'
                           aria-label={'Удалить таблицу от ' + dates.format(new Date(item.updatedAt))}
-                          onClick={() => {
-                            if (
-                              window.confirm('Удалить таблицу и все её черновики? Отправленные объявления сохранятся.')
-                            )
-                              remove.mutate(item)
-                          }}
+                          onClick={() => setToRemove(item)}
                         >
                           <Trash2 />
                         </Button>
@@ -165,6 +163,21 @@ export function ImportWorkspace() {
         )}
         {page > 1 && list.data?.length === 0 && <span>Больше таблиц нет</span>}
       </div>
+      <ConfirmDialog
+        open={!!toRemove}
+        onOpenChange={open => {
+          if (!open) setToRemove(null)
+        }}
+        title='Удалить таблицу?'
+        description='Таблица и её черновики будут удалены. Отправленные объявления и их фотографии сохранятся.'
+        confirmLabel='Удалить'
+        pendingLabel='Удаляем…'
+        destructive
+        isPending={remove.isPending}
+        onConfirm={() => {
+          if (toRemove) remove.mutate(toRemove)
+        }}
+      />
     </div>
   )
 }

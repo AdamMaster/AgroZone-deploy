@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 
 import { PRICE_UNITS } from '@/shared/constants/units'
 
@@ -42,6 +43,7 @@ export function ProductDetails({ rows, categories, apply, close }: Props) {
   const first = rows[0].payload
   const sameCategory = rows.every(r => r.payload.categoryId === first.categoryId)
   const [patch, setPatch] = useState<Product>({})
+  const [confirmCategory, setConfirmCategory] = useState(false)
   const shared = <K extends keyof Product>(key: K) =>
     rows.every(row => row.payload[key] === first[key]) ? first[key] : undefined
   const current = {
@@ -74,11 +76,14 @@ export function ProductDetails({ rows, categories, apply, close }: Props) {
         Object.keys(r.payload.features ?? {}).length
     )
   function submit() {
-    if (
-      changingCategory &&
-      !window.confirm('Смена категории сбросит характеристики товаров из других категорий. Продолжить?')
-    )
+    if (changingCategory) {
+      setConfirmCategory(true)
       return
+    }
+    applyChanges()
+  }
+  function applyChanges() {
+    setConfirmCategory(false)
     if (!single) return apply(patch)
     const values = form.getValues('categoryFeatures')
     form.clearErrors('categoryFeatures')
@@ -179,6 +184,14 @@ export function ProductDetails({ rows, categories, apply, close }: Props) {
             Отмена
           </Button>
         </div>
+        <ConfirmDialog
+          open={confirmCategory}
+          onOpenChange={setConfirmCategory}
+          title='Изменить категорию?'
+          description='Характеристики товаров из других категорий будут сброшены.'
+          confirmLabel='Продолжить'
+          onConfirm={applyChanges}
+        />
       </DialogContent>
     </Dialog>
   )

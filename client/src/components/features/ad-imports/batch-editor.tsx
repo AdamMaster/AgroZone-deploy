@@ -3,6 +3,7 @@ import { ArrowLeft, Copy, Edit, Images, Plus, Trash2 } from 'lucide-react'
 import { memo, useMemo, useState } from 'react'
 
 import { Button, Checkbox, Input } from '@/components/ui'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { StatusBadge } from '@/components/ui/status-badge'
 import { Textarea } from '@/components/ui/textarea'
 
@@ -76,7 +77,7 @@ function MatchPreview({ batchId, rows }: { batchId: string; rows: Row[] }) {
   if (isError) return <p role='status'>Сейчас не удалось найти совпадения. Повторим при проверке объявлений.</p>
   if (!data?.length) return null
   return (
-    <p role='status' className='rounded-xl bg-amber-50 p-3 text-sm text-amber-950'>
+    <p role='status' className='rounded-lg bg-amber-100 p-3 text-sm text-amber-900'>
       Возможные совпадения с вашими объявлениями ({data.length}). Строки:{' '}
       {data.map(item => candidates[item.index].position).join(', ')}. Нажмите «Проверить объявления», чтобы решить,
       какие разместить повторно.
@@ -93,6 +94,7 @@ export function BatchEditor({ initial, close }: { initial: Batch; close: () => v
   const names = useMemo(() => new Map(flattenCategories(categories).map(c => [c.id, c.name])), [categories])
   const [details, setDetails] = useState<Row[]>([])
   const [checked, setChecked] = useState<string[]>([])
+  const [toRemove, setToRemove] = useState<Row | null>(null)
   const drafts = rows.filter(row => !row.submittedAt)
   const selected = drafts.filter(row => checked.includes(row.id))
   const targets = selected.length ? selected : drafts
@@ -113,6 +115,11 @@ export function BatchEditor({ initial, close }: { initial: Batch; close: () => v
     requestAnimationFrame(() =>
       document.querySelector<HTMLInputElement>('[aria-label="Название ' + position + '"]')?.focus()
     )
+  }
+  function removeRow(id: string) {
+    change(rows.filter(row => row.id !== id))
+    setChecked(previous => previous.filter(key => key !== id))
+    setToRemove(null)
   }
   function apply(patch: Product) {
     change(
@@ -269,13 +276,8 @@ export function BatchEditor({ initial, close }: { initial: Batch; close: () => v
                             title='Удалить'
                             aria-label={'Удалить строку ' + position}
                             onClick={() => {
-                              if (
-                                (!Object.keys(p).length && !row.images?.length) ||
-                                window.confirm('Удалить строку №' + position + ' вместе с её фотографиями?')
-                              ) {
-                                change(rows.filter(r => r.id !== id))
-                                setChecked(checked.filter(key => key !== id))
-                              }
+                              if (!Object.keys(p).length && !row.images?.length) removeRow(id)
+                              else setToRemove(row)
                             }}
                           >
                             <Trash2 />
@@ -398,6 +400,19 @@ export function BatchEditor({ initial, close }: { initial: Batch; close: () => v
       {!!details.length && (
         <ProductDetails rows={details} categories={categories} apply={apply} close={() => setDetails([])} />
       )}
+      <ConfirmDialog
+        open={!!toRemove}
+        onOpenChange={open => {
+          if (!open) setToRemove(null)
+        }}
+        title={'Удалить строку №' + (toRemove?.position ?? '') + '?'}
+        description='Черновик и его фотографии будут удалены.'
+        confirmLabel='Удалить'
+        destructive
+        onConfirm={() => {
+          if (toRemove) removeRow(toRemove.id)
+        }}
+      />
     </div>
   )
 }

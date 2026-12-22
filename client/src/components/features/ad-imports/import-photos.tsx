@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 
 import { useProfile } from '@/shared/hooks'
 import { photoVariantUrl } from '@/shared/utils/photo-variants'
@@ -50,6 +51,7 @@ export function ImportPhotos({ rows, busy, close, upload }: Props) {
   const [removed, setRemoved] = useState<string[]>([])
   const [progress, setProgress] = useState('')
   const [failed, setFailed] = useState(false)
+  const [confirmClose, setConfirmClose] = useState(false)
   useEffect(() => {
     const active = urls.current
     return () => active.forEach(url => URL.revokeObjectURL(url))
@@ -117,11 +119,9 @@ export function ImportPhotos({ rows, busy, close, upload }: Props) {
     }
   }
   function cancel() {
-    if (
-      !busy &&
-      ((!pending.length && !removed.length) || window.confirm('Закрыть без сохранения оставшихся изменений?'))
-    )
-      close()
+    if (busy) return
+    if (pending.length || removed.length) setConfirmClose(true)
+    else close()
   }
   return (
     <Dialog
@@ -271,6 +271,15 @@ export function ImportPhotos({ rows, busy, close, upload }: Props) {
             </Button>
           </div>
         </div>
+        <ConfirmDialog
+          open={confirmClose}
+          onOpenChange={setConfirmClose}
+          title='Закрыть без сохранения?'
+          description='Оставшиеся изменения фотографий будут потеряны.'
+          confirmLabel='Закрыть'
+          destructive
+          onConfirm={close}
+        />
       </DialogContent>
     </Dialog>
   )

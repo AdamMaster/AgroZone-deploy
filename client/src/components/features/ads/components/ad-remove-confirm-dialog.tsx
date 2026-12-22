@@ -1,16 +1,6 @@
 'use client'
 
-import {
-  Button,
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Heading
-} from '@/components/ui'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 
 interface AdRemoveConfirmDialogProps {
   open: boolean
@@ -33,24 +23,16 @@ export const AdRemoveConfirmDialog = ({
   onConfirm
 }: AdRemoveConfirmDialogProps) => {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className='max-w-100'>
-        <DialogHeader>
-          <Heading level={4} className='font-medium'>
-            Удалить объявление?
-          </Heading>
-          <DialogDescription>
-            «{adTitle}» будет удалено безвозвратно вместе с фотографиями. Действие нельзя отменить.
-          </DialogDescription>
-        </DialogHeader>
-
-        <DialogFooter className='bg-transparent'>
-          <DialogClose render={<Button type='button' variant='outline' disabled={isLoading} />}>Отмена</DialogClose>
-          <Button type='button' variant='destructive' disabled={isLoading} onClick={onConfirm}>
-            {isLoading ? 'Удаляем...' : 'Удалить'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title='Удалить объявление?'
+      description={`«${adTitle}» будет удалено безвозвратно вместе с фотографиями. Действие нельзя отменить.`}
+      confirmLabel='Удалить'
+      pendingLabel='Удаляем…'
+      isPending={isLoading}
+      destructive
+      onConfirm={onConfirm}
+    />
   )
 }

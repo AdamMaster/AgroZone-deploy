@@ -35,7 +35,7 @@ export async function readWorkbook(file: File) {
 }
 
 const heading = (names: string[]) =>
-  names.map(value => ({ value, fontWeight: 'bold' as const, color: '#FFFFFF', backgroundColor: '#19355B', height: 26 }))
+  names.map(value => ({ value, fontWeight: 'bold' as const, textColor: '#FFFFFF', backgroundColor: '#19355B', height: 26 }))
 export async function template(categories: ICategory[]) {
   const { default: write } = await import('write-excel-file/browser')
   const widths = [36, 60, 16, 40, 44, 18, 16, 16]
