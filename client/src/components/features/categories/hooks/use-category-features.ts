@@ -14,11 +14,15 @@ import { categoriesService } from '../services'
 // AdForm.useCategoryFeatures при редактировании) переиспользует уже
 // закэшированный react-query результат, а не бьёт в бэкенд ещё раз.
 export function useCategoryFeatures(categoryId?: string) {
-  const { data: features = [], isLoading } = useQuery({
+  const {
+    data: features = [],
+    isLoading,
+    isError
+  } = useQuery({
     queryKey: ['category-features', categoryId],
     queryFn: () => categoriesService.findFeatures(categoryId!),
     enabled: !!categoryId
   })
 
-  return { features, isLoadingFeatures: isLoading }
+  return { features, isLoadingFeatures: isLoading, isFeaturesError: isError }
 }

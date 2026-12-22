@@ -1,7 +1,12 @@
 'use client'
 
-import { Heading, Skeleton } from '@/components/ui'
+import { useSearchParams } from 'next/navigation'
 
+import { Heading, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui'
+
+import { useMediaQuery } from '@/shared/hooks'
+
+import { ImportWorkspace } from '../../ad-imports/import-workspace'
 import { useDealerFeed } from '../hooks'
 import { DealerFeedPreviewSection } from './dealer-feed-preview-section'
 import { DealerFeedStatusBadge } from './dealer-feed-status-badge'
@@ -11,24 +16,49 @@ import { DealerSubscriptionStatusHandler } from './dealer-subscription-status-ha
 import { SubmitDealerFeedForm } from './submit-dealer-feed-form'
 
 export const ContentDealerFeeds = () => {
+  const search = useSearchParams()
+  const canUseWorkspace = useMediaQuery('(min-width: 768px)')
+  return (
+    <>
+      <Heading level={2} className='mb-5'>
+        Массовое размещение
+      </Heading>
+      <DealerSubscriptionStatusHandler />
+      <p className='text-muted-foreground md:hidden'>Для массового размещения откройте сайт на компьютере.</p>
+      {canUseWorkspace && (
+        <Tabs defaultValue={search.has('subscription') ? 'xml' : 'manual'} className='w-full min-w-0 gap-5'>
+          <TabsList className='w-fit' variant='line'>
+            <TabsTrigger className='m-0 h-8 py-0 data-active:shadow-sm' value='manual'>
+              Таблица
+            </TabsTrigger>
+            <TabsTrigger className='m-0 h-8 py-0 data-active:shadow-sm' value='xml'>
+              Автозагрузка XML
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value='manual' keepMounted>
+            <ImportWorkspace />
+          </TabsContent>
+          <TabsContent value='xml'>
+            <XmlFeed />
+          </TabsContent>
+        </Tabs>
+      )}
+    </>
+  )
+}
+
+function XmlFeed() {
   const { dealerFeed, isLoading } = useDealerFeed()
 
   return (
     <div>
-      <DealerSubscriptionStatusHandler />
-
-      <Heading level={2} className='mb-6'>
-        Фиды
-      </Heading>
-
       {isLoading && <Skeleton className='h-48 w-full max-w-2xl rounded-xl' />}
 
       {!isLoading && !dealerFeed && (
         <div className='max-w-xl'>
           <p className='mb-4 text-sm text-gray-600'>
             Подключите ссылку на XML-фид с вашими объявлениями — вместо того чтобы добавлять их вручную по одному, мы
-            будем автоматически подтягивать и обновлять их по расписанию. Массовый импорт требует одобрения
-            администратором, а сама синхронизация — оплаченного тарифа (ниже, после подключения).
+            будем обновлять каталог по расписанию. Для синхронизации нужны одобрение администратора и оплаченный тариф.
           </p>
           <SubmitDealerFeedForm submitLabel='Отправить на проверку' />
         </div>

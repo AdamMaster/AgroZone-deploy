@@ -5,7 +5,12 @@ import * as React from 'react'
 
 import { cn } from '@/lib/utils'
 
-function ScrollArea({ className, children, ...props }: ScrollAreaPrimitive.Root.Props) {
+function ScrollArea({
+  className,
+  children,
+  horizontal = false,
+  ...props
+}: ScrollAreaPrimitive.Root.Props & { horizontal?: boolean }) {
   return (
     <ScrollAreaPrimitive.Root data-slot='scroll-area' className={cn('relative', className)} {...props}>
       <ScrollAreaPrimitive.Viewport
@@ -15,6 +20,7 @@ function ScrollArea({ className, children, ...props }: ScrollAreaPrimitive.Root.
         {children}
       </ScrollAreaPrimitive.Viewport>
       <ScrollBar />
+      {horizontal && <ScrollBar orientation='horizontal' />}
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>
   )

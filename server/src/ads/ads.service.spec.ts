@@ -27,6 +27,7 @@ import { GeocodeService } from './geocode.service'
 describe('AdsService', () => {
   let service: AdsService
   const createPrismaMock = () => ({
+    userPhone: { findMany: jest.fn().mockResolvedValue([{ phone: '79991234567', isPrimary: true }]) },
     $queryRaw: jest.fn(),
     ad: {
       findUnique: jest.fn(),
@@ -53,7 +54,7 @@ describe('AdsService', () => {
   let prisma: ReturnType<typeof createPrismaMock>
   let categoriesService: any
   let fileService: any
-  let userService: any
+  let userService: { findById: jest.Mock }
   let siteSettingsService: any
   let notificationsService: any
   let geocodeService: any
@@ -365,6 +366,16 @@ describe('AdsService', () => {
     })
 
     describe('update', () => {
+      it('оставляет прежний отвязанный номер при правке текста, но не разрешает заменить его чужим', async () => {
+        prisma.ad.findFirst.mockResolvedValue({ ...existingAd, phone: '79000000000' })
+        await service.update('ad-1', { title: 'Новое название', phone: '+7 (900) 000-00-00' }, 'user-1')
+        expect(prisma.userPhone.findMany).not.toHaveBeenCalled()
+        await expect(service.update('ad-1', { phone: '+7 (900) 000-00-01' }, 'user-1')).rejects.toThrow(
+          'подтверждённый номер'
+        )
+        expect(prisma.ad.update).toHaveBeenCalledTimes(1)
+      })
+
       it('явно очищает цену и признак «от», но сохраняет их при отсутствии полей в PATCH', async () => {
         prisma.ad.findFirst.mockResolvedValue({ ...existingAd, price: 100n, priceFrom: true })
         await service.update('ad-1', { title: 'Новое название' }, 'user-1')
@@ -511,7 +522,6 @@ describe('AdsService', () => {
 
     describe('saveDraft', () => {
       beforeEach(() => {
-        userService.findById.mockResolvedValue({ phones: [{ phone: '79991234567', isPrimary: true }] })
         categoriesService.getCategoryPath.mockResolvedValue(['tehnika'])
       })
 
@@ -698,18 +708,21 @@ describe('AdsService', () => {
           })
         })
 
-        it('без номера в запросе и в профиле черновик всё равно сохраняется — номер проверит публикация', async () => {
-          userService.findById.mockResolvedValue({ phones: [] })
+        it('без номера в запросе и в профиле черновик всё равно сохраняется', async () => {
+          prisma.userPhone.findMany.mockResolvedValue([])
 
           await service.saveDraft('user-1', minimal, [])
 
           expect(prisma.ad.create).toHaveBeenCalledWith({ data: expect.objectContaining({ phone: '' }) })
         })
 
-        it('введённый номер профиль не запрашивает; кривой номер — 400', async () => {
+        it('проверяет номер черновика без загрузки всего профиля', async () => {
           await service.saveDraft('user-1', { ...minimal, phone: '+7 (999) 123-45-67' }, [])
 
           expect(userService.findById).not.toHaveBeenCalled()
+          expect(prisma.userPhone.findMany).toHaveBeenCalledWith(
+            expect.objectContaining({ where: { userId: 'user-1', isVerified: true } })
+          )
           expect(prisma.ad.create).toHaveBeenCalledWith({ data: expect.objectContaining({ phone: '79991234567' }) })
 
           await expect(service.saveDraft('user-1', { ...minimal, phone: '+7' }, [])).rejects.toThrow(
@@ -751,11 +764,42 @@ describe('AdsService', () => {
 
     describe('create', () => {
       beforeEach(() => {
-        userService.findById.mockResolvedValue({ phones: [{ phone: '79991234567', isPrimary: true }] })
+        userService.findById.mockResolvedValue({
+          phones: [{ phone: '79991234567', isPrimary: true, isVerified: true }]
+        })
         prisma.category.findUnique.mockResolvedValue({ priceUnits: [], status: 'ACTIVE', isSelectable: true })
       })
 
-      const dto = { title: 'Трактор', categoryId: 'cat-1', phone: '79991234567' } as any
+      const dto = {
+        title: 'Трактор',
+        categoryId: 'cat-1',
+        phone: '79991234567',
+        description: 'Трактор с навесным оборудованием',
+        address: 'Москва',
+        lat: 0,
+        lng: 0
+      }
+
+      it('не принимает неподтверждённый или чужой номер', async () => {
+        userService.findById.mockResolvedValue({ phones: [{ phone: dto.phone, isVerified: false }] })
+        await expect(service.create(dto, 'user-1', [])).rejects.toThrow('подтверждённый номер')
+        await expect(service.create({ ...dto, phone: '79000000000' }, 'user-1', [])).rejects.toThrow(
+          'подтверждённый номер'
+        )
+        expect(prisma.ad.create).not.toHaveBeenCalled()
+      })
+
+      it('один запрос номеров на партию, новая проверка при отправке', async () => {
+        const prepare = service.createAdPreparer('user-1')
+        const foreign = { ...dto, phone: '79000000000' }
+        const results = await Promise.allSettled(Array.from({ length: 20 }, () => prepare(foreign)))
+        expect(
+          results.every(result => result.status === 'rejected' && result.reason instanceof BadRequestException)
+        ).toBe(true)
+        expect(prisma.userPhone.findMany).toHaveBeenCalledTimes(1)
+        await expect(service.createAdPreparer('user-1')(foreign)).rejects.toThrow('подтверждённый номер')
+        expect(prisma.userPhone.findMany).toHaveBeenCalledTimes(2)
+      })
 
       it('не создаёт объявление в скрытой или недоступной категории', async () => {
         prisma.category.findUnique.mockResolvedValue({ priceUnits: ['ITEM'], status: 'HIDDEN', isSelectable: false })
@@ -1243,6 +1287,13 @@ describe('AdsService', () => {
 
     beforeEach(() => {
       prisma.ad.update.mockResolvedValue({ id: 'ad1' })
+    })
+
+    it('не отправляет черновик с отвязанным номером', async () => {
+      prisma.ad.findFirst.mockResolvedValue(complete)
+      prisma.userPhone.findMany.mockResolvedValue([])
+      await expect(service.activate('ad1', 'owner')).rejects.toThrow('подтверждённый номер')
+      expect(prisma.ad.update).not.toHaveBeenCalled()
     })
 
     it('заполненный черновик уходит на модерацию', async () => {

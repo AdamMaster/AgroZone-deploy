@@ -126,6 +126,7 @@ model User {
   // Дилерский фид — см. DealerFeed. Один аккаунт = один фид (см. комментарий
   // у модели), поэтому связь 1:1, а не массив.
   dealerFeed DealerFeed?
+  adImports  AdImport[]
 
   dealerSubscriptions DealerSubscription[]
 
@@ -815,8 +816,47 @@ enum FeatureType {
   MULTI_SELECT
 }
 
+// Разовая подготовка объявлений. Автосинхронизация DealerFeed работает отдельно.
+model AdImport {
+  id        String        @id @default(uuid())
+  userId    String        @map("user_id")
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  source    AdImportSource
+  revision  Int           @default(0)
+  createdAt DateTime      @default(now()) @map("created_at")
+  updatedAt DateTime      @updatedAt @map("updated_at")
+  rows      AdImportRow[]
+
+  @@index([userId, updatedAt(sort: Desc), id])
+  @@map("ad_imports")
+}
+
+enum AdImportSource {
+  MANUAL
+  PASTE
+  XLSX
+}
+
+model AdImportRow {
+  id          String    @id @default(uuid())
+  importId    String    @map("import_id")
+  batch       AdImport  @relation(fields: [importId], references: [id], onDelete: Cascade)
+  position    Int
+  // Неполные значения допустимы до отправки. Проверка по актуальной категории при публикации.
+  payload     Json
+  images      String[]  @default([])
+  // После удаления объявления submittedAt сохраняется и защищает от повторной отправки.
+  submittedAt DateTime? @map("submitted_at")
+  adId        String?   @unique @map("ad_id")
+  ad          Ad?       @relation(fields: [adId], references: [id], onDelete: SetNull)
+
+  @@unique([importId, position])
+  @@map("ad_import_rows")
+}
+
 model Ad {
   id          String    @id @default(uuid())
+  importRow   AdImportRow?
   slug        String    @unique @default("")
   title       String
   description String    @db.Text

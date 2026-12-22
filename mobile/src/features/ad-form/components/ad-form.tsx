@@ -23,9 +23,9 @@ import { Input } from '@/shared/components/input'
 import { SelectField } from '@/shared/components/select-field'
 import { PRICE_UNITS, WHOLE_PRICE_UNIT } from '@/shared/constants/price-units'
 import { isFutureDate } from '@/shared/utils/date'
-import { formatPhoneInput } from '@/shared/utils/phone'
 
 import { useCreateAd, useSaveDraft, useUpdateAd } from '../hooks/use-ad-form-mutations'
+import { adPhones, formatAdPhone } from '../lib/ad-phones'
 import { type NewPhotosField, buildAdFormData } from '../lib/build-ad-form-data'
 import { validateFeatureBounds } from '../lib/feature-bounds'
 import { normalizeFeatureUnits, reconcileCategoryFeatures, restoreSellerUnits } from '../lib/feature-values'
@@ -83,7 +83,7 @@ function valuesFromAd(ad: EditableAd): AdFormFields {
           localityFiasId: ad.localityFiasId ?? undefined
         }
       : null,
-    phone: ad.phone ? formatPhoneInput(ad.phone) : '',
+    phone: formatAdPhone(ad.phone ?? ''),
     categoryId: ad.categoryId,
     categoryFeatures: restoreSellerUnits(ad.features ?? {})
   }
@@ -131,11 +131,12 @@ export function AdForm(props: AdFormProps) {
   const priceUnits = ad?.unit && ad.categoryId === categoryId && !units.includes(ad.unit) ? [...units, ad.unit] : units
 
   // Номер для связи по умолчанию — основной номер аккаунта, как на сайте.
+  const primaryPhone = adPhones(profile).primary
   useEffect(() => {
-    if (!isEdit && profile?.primaryPhone && !form.getValues('phone')) {
-      form.setValue('phone', formatPhoneInput(profile.primaryPhone))
+    if (!isEdit && primaryPhone && !form.getValues('phone') && !form.getFieldState('phone').isTouched) {
+      form.setValue('phone', formatAdPhone(primaryPhone))
     }
-  }, [profile?.primaryPhone, form, isEdit])
+  }, [primaryPhone, form, isEdit])
 
   const title = isEdit ? 'Редактирование' : 'Новое объявление'
   const pack = features.find(f => f.aliases)
@@ -362,7 +363,7 @@ export function AdForm(props: AdFormProps) {
                             onPress={() => field.onChange(selected ? null : value)}
                             className={
                               selected
-                                ? 'rounded-full border border-secondary bg-secondary px-4 py-3'
+                                ? 'border-secondary bg-secondary rounded-full border px-4 py-3'
                                 : 'rounded-full border border-gray-200 px-4 py-3'
                             }
                           >
@@ -438,7 +439,14 @@ export function AdForm(props: AdFormProps) {
                 control={form.control}
                 name='phone'
                 render={({ field, fieldState }) => (
-                  <PhoneField value={field.value} onChange={field.onChange} error={fieldState.error?.message} />
+                  <PhoneField
+                    value={field.value}
+                    onChange={phone => {
+                      field.onChange(phone)
+                      field.onBlur()
+                    }}
+                    error={fieldState.error?.message}
+                  />
                 )}
               />
 

@@ -6,7 +6,8 @@ import { PhoneFlow, type PhoneFlowStep } from '@/features/profile/components/pho
 import { Dialog } from '@/shared/components/dialog'
 import { FormField } from '@/shared/components/form-field'
 import { Input, InputAction } from '@/shared/components/input'
-import { formatPhoneInput } from '@/shared/utils/phone'
+
+import { adPhones, formatAdPhone } from '../lib/ad-phones'
 
 interface PhoneFieldProps {
   value: string
@@ -19,11 +20,12 @@ interface PhoneFieldProps {
 // подтверждением звонком) в окне «Номер для связи».
 export function PhoneField({ value, onChange, error }: PhoneFieldProps) {
   const { data: profile } = useProfile()
+  const canSelect = !!adPhones(profile).primary || !!value
   const [isOpen, setIsOpen] = useState(false)
   const [step, setStep] = useState<PhoneFlowStep>('select')
 
   const open = () => {
-    setStep(profile?.phones.length ? 'select' : 'phone')
+    setStep(canSelect ? 'select' : 'phone')
     setIsOpen(true)
   }
 
@@ -37,10 +39,9 @@ export function PhoneField({ value, onChange, error }: PhoneFieldProps) {
         trailing={
           // «Использовать другой номер» сайта не помещается рядом с номером
           // на экране телефона.
-          <InputAction title={profile?.primaryPhone ? 'Другой номер' : 'Добавить номер'} onPress={open} />
+          <InputAction title={canSelect ? 'Другой номер' : 'Добавить номер'} onPress={open} />
         }
       />
-
 
       <Dialog
         visible={isOpen}
@@ -50,9 +51,10 @@ export function PhoneField({ value, onChange, error }: PhoneFieldProps) {
         {isOpen && (
           <PhoneFlow
             mode='ad'
+            currentPhone={value}
             onStepChange={setStep}
             onDone={phone => {
-              onChange(formatPhoneInput(phone))
+              onChange(formatAdPhone(phone))
               setIsOpen(false)
             }}
           />

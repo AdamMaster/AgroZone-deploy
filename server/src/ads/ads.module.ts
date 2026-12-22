@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common'
 import { AdsService } from './ads.service'
 import { AdsController } from './ads.controller'
+import { AdImportController } from './imports/ad-import.controller'
+import { AdImportService } from './imports/ad-import.service'
 import { PrismaService } from '@/prisma/prisma.service'
 import { UserModule } from '@/user/user.module'
 import { FileModule } from '../file/file.module'
@@ -29,8 +31,9 @@ import { GeocodeService } from './geocode.service'
     NotificationsModule,
     RedisModule
   ],
-  controllers: [AdsController],
+  controllers: [AdsController, AdImportController],
   providers: [
+    AdImportService,
     AdsService,
     GeocodeService,
     PrismaService,

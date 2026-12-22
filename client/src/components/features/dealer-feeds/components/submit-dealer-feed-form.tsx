@@ -39,15 +39,15 @@ export const SubmitDealerFeedForm = ({ currentUrl = '', submitLabel }: SubmitDea
               <Label className='mb-1'>Ссылка на XML-фид</Label>
               <Input {...field} placeholder='https://example.ru/export/feed.xml' />
               <FieldDescription>
-                Формат — подмножество YML (Yandex Market Language). Категории указываются точным кодом — см. список
-                в GET /categories.
+                Формат — подмножество YML (Yandex Market Language). Категории указываются точным кодом — см. список в
+                GET /categories.
               </FieldDescription>
               {fieldState.invalid && <FieldError errors={[fieldState.error]} className='absolute -bottom-5 left-0' />}
             </Field>
           )}
         />
 
-        <Button type='submit' disabled={isSubmittingDealerFeed} className='self-start'>
+        <Button variant='secondary' type='submit' disabled={isSubmittingDealerFeed} className='self-start'>
           {submitLabel}
         </Button>
       </FieldGroup>

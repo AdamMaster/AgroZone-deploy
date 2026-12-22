@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { randomBytes } from 'crypto'
+import { Client } from 'pg'
 import slugify from 'slugify'
 
 import { PrismaService } from '@/prisma/prisma.service'
@@ -34,6 +35,29 @@ export class DealerFeedSyncService {
   ) {}
 
   async syncOne(feed: DealerFeed): Promise<void> {
+    const client = new Client({ connectionString: process.env.POSTGRES_URI, connectionTimeoutMillis: 5000 })
+    let disconnected = false
+    client.on('error', () => {
+      disconnected = true
+    })
+    const assertLock = () => {
+      if (disconnected) throw new Error('Соединение блокировки синхронизации потеряно')
+    }
+    try {
+      await client.connect()
+      const result = await client.query<{ locked: boolean }>(
+        'SELECT pg_try_advisory_lock(hashtextextended($1, 0)) AS locked',
+        ['dealer-feed:' + feed.id]
+      )
+      if (!result.rows[0]?.locked) return
+      const fresh = await this.prisma.dealerFeed.findUnique({ where: { id: feed.id } })
+      if (fresh) await this.syncLocked(fresh, assertLock)
+    } finally {
+      await client.end()
+    }
+  }
+
+  private async syncLocked(feed: DealerFeed, assertLock: () => void): Promise<void> {
     if (feed.status !== DealerFeedStatus.APPROVED) {
       this.logger.debug(`Фид ${feed.id} пропущен: не одобрен (status=${feed.status})`)
       return
@@ -53,7 +77,8 @@ export class DealerFeedSyncService {
       return
     }
 
-    const result = await this.parser.fetchAndParse(feed.url)
+    const result = await this.parser.fetchAndParse(feed)
+    assertLock()
 
     if (result.globalError) {
       await this.prisma.dealerFeed.update({
@@ -90,7 +115,7 @@ export class DealerFeedSyncService {
     }
 
     const existingAds = await this.prisma.ad.findMany({
-      where: { dealerFeedId: feed.id },
+      where: { dealerFeedId: feed.id, userId: feed.userId },
       select: { id: true, externalId: true, images: true, feedSourceImages: true, status: true, categoryId: true }
     })
     const existingByExternalId = new Map(existingAds.map(ad => [ad.externalId as string, ad]))
@@ -104,10 +129,11 @@ export class DealerFeedSyncService {
     // счётчик, чтобы lastSyncItemsFailed всегда равнялся errors.length
     // (единый источник правды, без риска рассинхронизации двух счётчиков).
     for (const offer of offersToProcess) {
+      assertLock()
       const existing = existingByExternalId.get(offer.externalId)
 
       try {
-        const failureReason = await this.upsertOffer(feed.id, offer, existing ?? null)
+        const failureReason = await this.upsertOffer(feed, offer, existing ?? null, assertLock)
 
         if (failureReason) {
           errors.push({ offerId: offer.externalId, offerIndex: -1, offerTitle: offer.title, reason: failureReason })
@@ -138,6 +164,7 @@ export class DealerFeedSyncService {
     ])
 
     let removed = 0
+    assertLock()
     for (const existing of existingAds) {
       if (existing.externalId && !seenExternalIds.has(existing.externalId) && existing.status !== AdStatus.ARCHIVED) {
         await this.prisma.ad.update({
@@ -153,7 +180,7 @@ export class DealerFeedSyncService {
       data: {
         lastSyncAt: new Date(),
         lastSyncError: null,
-        lastSyncItemsTotal: offersToProcess.length + result.errors.length,
+        lastSyncItemsTotal: result.valid.length + result.errors.length,
         lastSyncItemsCreated: created,
         lastSyncItemsUpdated: updated,
         lastSyncItemsRemoved: removed,
@@ -170,9 +197,10 @@ export class DealerFeedSyncService {
   // Возвращает null при успехе, иначе — человекочитаемую причину отказа
   // (попадает в DealerFeed.lastSyncItemErrors, см. вызывающий код).
   private async upsertOffer(
-    feedId: string,
+    feed: DealerFeed,
     offer: ValidatedFeedOffer,
-    existing: { id: string; images: string[]; feedSourceImages: Prisma.JsonValue; categoryId: string } | null
+    existing: { id: string; images: string[]; feedSourceImages: Prisma.JsonValue; categoryId: string } | null,
+    assertLock: () => void
   ): Promise<string | null> {
     if (!offer.categorySelectable && (!existing || existing.categoryId !== offer.categoryId)) {
       return 'Категория недоступна для размещения новых объявлений'
@@ -185,10 +213,12 @@ export class DealerFeedSyncService {
     }
 
     const previousSourceMap = (existing?.feedSourceImages as Record<string, string> | null) ?? null
-    const imageSync = await this.photos.syncImages(offer.pictures, previousSourceMap)
-    await this.photos.deleteOrphaned(previousSourceMap, imageSync.sourceMap)
-
     const categoryPath = await this.categoriesService.getCategoryPath(offer.categoryId)
+    const imageSync = await this.photos.syncImages(offer.pictures, previousSourceMap)
+    if (imageSync.failedUrls.length) {
+      await this.photos.deleteOrphaned(imageSync.sourceMap, previousSourceMap ?? {})
+      return 'Не удалось загрузить фотографии позиции'
+    }
 
     const baseData = {
       title: offer.title,
@@ -210,48 +240,49 @@ export class DealerFeedSyncService {
       feedRawData: offer.raw as unknown as Prisma.InputJsonValue
     }
 
-    if (existing) {
-      // Статус объявления сознательно не трогаем при обновлении — если
-      // админ вручную отклонил/архивировал конкретное объявление из фида
-      // отдельно (обычной модерацией), повторная синхронизация не должна
-      // молча вернуть его в публикацию поверх решения админа.
-      await this.prisma.ad.update({
-        where: { id: existing.id },
-        data: baseData
-      })
-      return null
-    }
+    try {
+      assertLock()
+      if (existing) {
+        // Статус объявления сознательно не трогаем при обновлении — если
+        // админ вручную отклонил/архивировал конкретное объявление из фида
+        // отдельно (обычной модерацией), повторная синхронизация не должна
+        // молча вернуть его в публикацию поверх решения админа.
+        await this.prisma.ad.update({
+          where: { id: existing.id },
+          data: baseData
+        })
+      } else {
+        const baseSlug = slugify(offer.title, { lower: true, strict: true, locale: 'ru' }) || 'ad'
+        const slug = `${baseSlug}-${randomBytes(3).toString('hex')}`
+        const seoPath = this.categoriesService.buildSeoPath(categoryPath, slug)
 
-    const baseSlug = slugify(offer.title, { lower: true, strict: true, locale: 'ru' }) || 'ad'
-    const slug = `${baseSlug}-${randomBytes(3).toString('hex')}`
-    const seoPath = this.categoriesService.buildSeoPath(categoryPath, slug)
+        const now = new Date()
+        const expiresAt = new Date(now)
+        expiresAt.setDate(expiresAt.getDate() + AD_EXPIRATION_DAYS)
 
-    const now = new Date()
-    const expiresAt = new Date(now)
-    expiresAt.setDate(expiresAt.getDate() + AD_EXPIRATION_DAYS)
-
-    await this.prisma.ad.create({
-      data: {
-        ...baseData,
-        userId: (await this.getFeedOwnerId(feedId))!,
-        source: AdSource.FEED,
-        dealerFeedId: feedId,
-        externalId: offer.externalId,
-        slug,
-        seoPath,
-        // Одобренный фид уже прошёл ручную модерацию как источник (см.
-        // обсуждение) — отдельные позиции публикуются сразу, без очереди
-        // модерации на каждую (иначе смысл автоматизации теряется).
-        status: AdStatus.PUBLISHED,
-        publishedAt: now,
-        expiresAt
+        await this.prisma.ad.create({
+          data: {
+            ...baseData,
+            userId: feed.userId,
+            source: AdSource.FEED,
+            dealerFeedId: feed.id,
+            externalId: offer.externalId,
+            slug,
+            seoPath,
+            // Одобренный фид уже прошёл ручную модерацию как источник (см.
+            // обсуждение) — отдельные позиции публикуются сразу, без очереди
+            // модерации на каждую (иначе смысл автоматизации теряется).
+            status: AdStatus.PUBLISHED,
+            publishedAt: now,
+            expiresAt
+          }
+        })
       }
-    })
+    } catch (error) {
+      await this.photos.deleteOrphaned(imageSync.sourceMap, previousSourceMap ?? {})
+      throw error
+    }
+    await this.photos.deleteOrphaned(previousSourceMap, imageSync.sourceMap)
     return null
-  }
-
-  private async getFeedOwnerId(feedId: string): Promise<string | null> {
-    const feed = await this.prisma.dealerFeed.findUnique({ where: { id: feedId }, select: { userId: true } })
-    return feed?.userId ?? null
   }
 }

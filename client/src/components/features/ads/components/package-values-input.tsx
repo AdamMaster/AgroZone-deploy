@@ -2,6 +2,7 @@ import { Plus, X } from 'lucide-react'
 
 import { Button, Input } from '@/components/ui'
 
+import { NUMERIC_FEATURE_INPUT_CLASS } from '../utils/numeric-field-styles'
 import { isPackageValueInput, packageValueRows, parsePackageValues } from '../utils/package-values'
 
 interface PackageValuesInputProps {
@@ -14,13 +15,13 @@ export function PackageValuesInput({ value, onChange, label }: PackageValuesInpu
   const rows = packageValueRows(value)
 
   return (
-    <div className='flex w-full min-w-0 flex-1 flex-col gap-2'>
+    <div className='flex w-fit max-w-full min-w-0 flex-col gap-2'>
       {rows.map((row, index) => (
         <div key={index} className='flex items-center gap-2'>
           <Input
             type='text'
             inputMode='decimal'
-            className='h-11! min-w-0 px-4 sm:h-12!'
+            className={NUMERIC_FEATURE_INPUT_CLASS}
             aria-label={label + ', вариант ' + (index + 1)}
             value={row}
             onChange={event => {
@@ -33,6 +34,7 @@ export function PackageValuesInput({ value, onChange, label }: PackageValuesInpu
               type='button'
               variant='outline'
               size='icon-lg'
+              className='shrink-0'
               aria-label={'Удалить вариант ' + (index + 1)}
               onClick={() => onChange(rows.filter((_, i) => i !== index))}
             >

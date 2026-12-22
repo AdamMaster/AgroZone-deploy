@@ -129,7 +129,7 @@ export class FetchClient {
     })
   }
 
-  delete<T>(endpoint: string, options: Omit<RequestOptions, 'body'> = {}) {
+  delete<T>(endpoint: string, options: RequestOptions = {}) {
     return this.request<T>(endpoint, 'DELETE', options)
   }
 

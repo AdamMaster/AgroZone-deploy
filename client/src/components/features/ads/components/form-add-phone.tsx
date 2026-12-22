@@ -19,7 +19,7 @@ import {
   SelectValue
 } from '@/components/ui'
 
-import { formatPhoneNumber, phoneToApi } from '@/shared/utils'
+import { formatAccountPhone, formatPhoneNumber, phoneToApi } from '@/shared/utils/format-phone-numbers'
 
 import { cn } from '@/lib/utils'
 
@@ -29,23 +29,35 @@ import { useAddPhoneMutation } from '../../user/hooks'
 import { AddPhoneSchema, TypeAddPhoneSchema } from '../schemes'
 
 interface FormAddPhoneProps {
+  currentPhone?: string
+  close?: () => void
   onSuccessComplete?: (phone: string) => void
   phones?: IUserPhone[]
   mode?: 'ad' | 'profile'
 }
 
-export const FormAddPhone = ({ onSuccessComplete, phones = [], mode = 'ad' }: FormAddPhoneProps) => {
-  const { onClose } = useAppModal()
+const noPhone = 'none'
+export const FormAddPhone = ({
+  onSuccessComplete,
+  phones = [],
+  mode = 'ad',
+  close,
+  currentPhone
+}: FormAddPhoneProps) => {
+  const { onClose: closeModal } = useAppModal()
+  const onClose = close ?? closeModal
 
   const isProfileMode = mode === 'profile'
-  const hasExistingPhones = phones.length > 0
+  const hasExistingPhones = phones.length > 0 || !!currentPhone
 
   const [step, setStep] = useState(hasExistingPhones ? 0 : 1)
   const [phone, setPhone] = useState('')
   const [callNumber, setCallNumber] = useState('')
 
   const [selectedPhone, setSelectedPhone] = useState<string | null>(
-    phones.find(p => p.isPrimary)?.phone ?? phones[0]?.phone ?? null
+    isProfileMode
+      ? (phones.find(p => p.isPrimary)?.phone ?? phones[0]?.phone ?? null)
+      : (phones.find(p => p.phone === currentPhone?.replace(/\D/g, ''))?.phone ?? noPhone)
   )
 
   const {
@@ -100,7 +112,7 @@ export const FormAddPhone = ({ onSuccessComplete, phones = [], mode = 'ad' }: Fo
       return
     }
 
-    onSuccessComplete?.(selectedPhone)
+    onSuccessComplete?.(selectedPhone === noPhone ? '' : selectedPhone)
     onClose()
   }
 
@@ -138,16 +150,19 @@ export const FormAddPhone = ({ onSuccessComplete, phones = [], mode = 'ad' }: Fo
           <Select value={selectedPhone} onValueChange={setSelectedPhone}>
             <SelectTrigger className='h-13! w-full px-4'>
               <SelectValue placeholder='Выберите номер'>
-                {(value: string | null) => (value ? formatPhoneNumber(value) : 'Выберите номер')}
+                {(value: string | null) =>
+                  value === noPhone ? 'Без номера' : value ? formatAccountPhone(value) : 'Выберите номер'
+                }
               </SelectValue>
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false} align='start'>
               {phones.map(p => (
                 <SelectItem key={p.id} value={p.phone} className='rounded-none px-4'>
-                  {formatPhoneNumber(p.phone)}
+                  {formatAccountPhone(p.phone)}
                   {p.isPrimary ? ' (основной)' : ''}
                 </SelectItem>
               ))}
+              {!isProfileMode && <SelectItem value={noPhone}>Без номера</SelectItem>}
             </SelectContent>
           </Select>
 
@@ -159,7 +174,7 @@ export const FormAddPhone = ({ onSuccessComplete, phones = [], mode = 'ad' }: Fo
             disabled={!selectedPhone || isBusy}
             onClick={onUseExistingPhone}
           >
-            {isProfileMode ? 'Сделать основным' : 'Использовать этот номер'}
+            {isProfileMode ? 'Сделать основным' : selectedPhone === noPhone ? 'Применить' : 'Использовать этот номер'}
           </Button>
 
           <button

@@ -139,6 +139,19 @@ const collectDatabaseUrls = async (prisma: PrismaClient): Promise<string[]> => {
     urls.push(user.picture ?? '', user.presentationUrl ?? '')
   }
 
+  // Читаем черновики раньше объявлений, чтобы не пропустить переход фото при отправке.
+  for await (const row of readInBatches(cursor =>
+    prisma.adImportRow.findMany({
+      select: { id: true, images: true },
+      where: { images: { isEmpty: false } },
+      orderBy: { id: 'asc' },
+      take: BATCH_SIZE,
+      ...(cursor && { cursor: { id: cursor }, skip: 1 })
+    })
+  )) {
+    urls.push(...row.images)
+  }
+
   for await (const ad of readInBatches(cursor =>
     prisma.ad.findMany({
       select: { id: true, images: true, feedSourceImages: true },

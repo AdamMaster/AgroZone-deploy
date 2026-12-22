@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Pressable, Text, View } from 'react-native'
 
+import { adPhones, formatAdPhone } from '@/features/ad-form/lib/ad-phones'
 import { useProfile } from '@/features/auth/hooks/use-profile'
 import { type PhoneValues, phoneSchema } from '@/features/auth/schemas/auth.schemas'
 
@@ -35,6 +36,7 @@ const STEP_DESCRIPTIONS: Record<Step['name'], string> = {
 }
 
 interface PhoneFlowProps {
+  currentPhone?: string
   mode: PhoneFlowMode
   // Номер выбран или добавлен (в формате сервера, «+79991234567»).
   onDone: (phone: string) => void
@@ -42,14 +44,15 @@ interface PhoneFlowProps {
   onStepChange?: (step: PhoneFlowStep) => void
 }
 
-export function PhoneFlow({ mode, onDone, onStepChange }: PhoneFlowProps) {
+const noPhone = 'none'
+export function PhoneFlow({ mode, onDone, onStepChange, currentPhone }: PhoneFlowProps) {
   const isProfileMode = mode === 'profile'
   const { data: profile } = useProfile()
-  const phones = profile?.phones ?? []
-  const hasPhones = phones.length > 0
+  const { phones, primary } = adPhones(profile)
+  const hasPhones = phones.length > 0 || (!isProfileMode && !!currentPhone)
   const [step, setStepState] = useState<Step>(() => ({ name: hasPhones ? 'select' : 'phone' }))
-  const [selectedPhone, setSelectedPhone] = useState<string | undefined>(
-    () => phones.find(phone => phone.isPrimary)?.phone ?? phones[0]?.phone
+  const [selectedPhone, setSelectedPhone] = useState<string | undefined>(() =>
+    isProfileMode ? primary : (phones.find(item => item.phone === currentPhone?.replace(/\D/g, ''))?.phone ?? noPhone)
   )
 
   const { mutate: requestPhone, isPending: isRequesting } = useRequestPhone()
@@ -75,7 +78,7 @@ export function PhoneFlow({ mode, onDone, onStepChange }: PhoneFlowProps) {
     if (isProfileMode) {
       setPrimaryPhone(selectedPhone, { onSuccess: () => onDone(selectedPhone) })
     } else {
-      onDone(selectedPhone)
+      onDone(selectedPhone === noPhone ? '' : selectedPhone)
     }
   }
 
@@ -107,17 +110,22 @@ export function PhoneFlow({ mode, onDone, onStepChange }: PhoneFlowProps) {
         <View className='gap-4'>
           <SelectField
             value={selectedPhone}
-            options={phones.map(phone => ({
-              value: phone.phone,
-              label: `${formatPhoneInput(phone.phone)}${phone.isPrimary ? ' (основной)' : ''}`
-            }))}
+            options={[
+              ...phones.map(phone => ({
+                value: phone.phone,
+                label: `${formatAdPhone(phone.phone)}${phone.isPrimary ? ' (основной)' : ''}`
+              })),
+              ...(!isProfileMode ? [{ value: noPhone, label: 'Без номера' }] : [])
+            ]}
             onChange={setSelectedPhone}
             accessibilityLabel='Номер телефона'
             placeholder='Выберите номер'
             width='full'
           />
           <Button
-            title={isProfileMode ? 'Сделать основным' : 'Использовать этот номер'}
+            title={
+              isProfileMode ? 'Сделать основным' : selectedPhone === noPhone ? 'Применить' : 'Использовать этот номер'
+            }
             variant='secondary'
             isLoading={isSettingPrimary}
             disabled={!selectedPhone}
@@ -129,7 +137,7 @@ export function PhoneFlow({ mode, onDone, onStepChange }: PhoneFlowProps) {
             onPress={() => setStep({ name: 'phone' })}
             className='self-center'
           >
-            <Text className='text-sm text-muted-foreground underline'>Указать другой номер</Text>
+            <Text className='text-muted-foreground text-sm underline'>Указать другой номер</Text>
           </Pressable>
         </View>
       )}

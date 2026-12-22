@@ -44,7 +44,7 @@ import { CategoriesService } from '@/categories/categories.service'
 import { randomBytes } from 'crypto'
 import slugify from 'slugify'
 import { UserService } from '@/user/user.service'
-import { normalizePhone } from '@/libs/common/utils/phone.util'
+import { type AccountPhone, adPhoneResolver, verifiedPhones } from './utils/ad-phone'
 import { TtlCache } from '@/libs/common/utils/ttl-cache.util'
 import { NotificationsService } from '@/notifications/notifications.service'
 import { StoredSellerRating, publicRatingFields } from '@/seller-reviews/utils/public-rating.util'
@@ -176,46 +176,68 @@ export class AdsService {
       throw new NotFoundException('Пользователь не найден')
     }
 
-    const phone = createAdDto.phone ? normalizePhone(createAdDto.phone) : ''
-    if (createAdDto.phone && !phone) throw new BadRequestException('Некорректный номер телефона')
-
-    const normalizedFeatures = await this.assertFeatureRanges(createAdDto.categoryId, createAdDto.features)
-    const categoryPath = await this.categoriesService.getCategoryPath(createAdDto.categoryId)
-
-    const unit = createAdDto.unit ?? PriceUnit.ITEM
-
-    await this.assertUnitAllowedForCategory(createAdDto.categoryId, unit, true)
-
-    const slug = `${this.buildSlugBase(createAdDto.title)}-${randomBytes(3).toString('hex')}`
-    const seoPath = this.categoriesService.buildSeoPath(categoryPath, slug)
-
-    // existingImages у нового объявления игнорируем: «оставленных» фото у него
-    // быть не может, а принять с клиента готовые ссылки значило бы дать вписать
-    // в объявление произвольный (в том числе чужой) файл.
-    const { existingImages, price, features: _features, ...restDto } = createAdDto
-    const storedPrice = toStoredAdPrice(price)
-
-    const point = await this.resolvePoint(createAdDto.address, createAdDto.lat, createAdDto.lng)
-
+    const prepare = this.createAdPreparer(userId, user.phones)
+    const data = await prepare(createAdDto)
     return this.saveWithImages([], undefined, files, images =>
-      this.prisma.ad.create({
-        data: {
-          ...restDto,
-          ...point,
-          phone: phone ?? '',
-          priceFrom: Boolean(storedPrice && restDto.priceFrom),
-          price: storedPrice,
-          unit,
-          images,
-          userId,
-          status,
-          categoryPath,
-          seoPath,
-          slug,
-          features: (normalizedFeatures ?? {}) as Prisma.InputJsonValue
-        }
-      })
+      this.prisma.ad.create({ data: { ...data, status, images } })
     )
+  }
+
+  // Кеши живут только в рамках одного запроса, включая проверку партии.
+  createAdPreparer(userId: string, known?: AccountPhone[]) {
+    const resolvePhone = adPhoneResolver(this.prisma, userId, known)
+    const paths = new Map<string, Promise<string[]>>()
+    const points = new Map<string, Promise<GeoPoint>>()
+    const categories = new Map<string, ReturnType<AdsService['loadPriceCategory']>>()
+    const fields = new Map<string, ReturnType<CategoriesService['getFeatures']>>()
+    function once<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>) {
+      const current = cache.get(key)
+      if (current) return current
+      const value = load()
+      cache.set(key, value)
+      return value
+    }
+
+    return async (createAdDto: CreateAdDto): Promise<Prisma.AdCreateManyInput> => {
+      const phone = await resolvePhone(createAdDto.phone ?? '')
+
+      const { categoryId, address, lat, lng } = createAdDto
+      const category = await once(categories, categoryId, () => this.loadPriceCategory(categoryId))
+      const unit = createAdDto.unit ?? PriceUnit.ITEM
+      this.checkPriceUnit(categoryId, category, unit, true)
+      const normalizedFeatures = await this.assertFeatureRanges(categoryId, createAdDto.features, undefined, () =>
+        once(fields, categoryId, () => this.categoriesService.getFeatures(categoryId))
+      )
+      const categoryPath = await once(paths, categoryId, () => this.categoriesService.getCategoryPath(categoryId))
+
+      const slug = `${this.buildSlugBase(createAdDto.title)}-${randomBytes(3).toString('hex')}`
+      const seoPath = this.categoriesService.buildSeoPath(categoryPath, slug)
+
+      // existingImages у нового объявления игнорируем: «оставленных» фото у него
+      // быть не может, а принять с клиента готовые ссылки значило бы дать вписать
+      // в объявление произвольный (в том числе чужой) файл.
+      const { existingImages, images, price, features: _features, ...restDto } = createAdDto
+      const storedPrice = toStoredAdPrice(price)
+
+      const point = hasCoordinates(lat, lng)
+        ? { lat, lng }
+        : await once(points, address, () => this.resolvePoint(address, lat, lng))
+      return {
+        ...restDto,
+        ...point,
+        phone,
+        priceFrom: Boolean(storedPrice && restDto.priceFrom),
+        price: storedPrice,
+        unit,
+        images: [],
+        userId,
+        status: AdStatus.PENDING,
+        categoryPath,
+        seoPath,
+        slug,
+        features: (normalizedFeatures ?? {}) as Prisma.InputJsonValue
+      }
+    }
   }
 
   async findAll(query: FindAdsQueryDto, userId?: string) {
@@ -1235,10 +1257,15 @@ export class AdsService {
     return ad
   }
 
-  private async assertFeatureRanges(categoryId: string, values: unknown, previous?: unknown) {
+  private async assertFeatureRanges(
+    categoryId: string,
+    values: unknown,
+    previous?: unknown,
+    load = () => this.categoriesService.getFeatures(categoryId)
+  ) {
     if (!values || typeof values !== 'object' || Array.isArray(values)) return undefined
     if (!Object.keys(values).length) return {}
-    const definitions = await this.categoriesService.getFeatures(categoryId)
+    const definitions = await load()
     const normalized = normalizeFeatureKeys(values as Record<string, unknown>, definitions)
     const errors = featureRangeErrors(definitions, normalized, previous)
     const saleError = saleQuantityError(categoryId, normalized, previous)
@@ -1256,11 +1283,22 @@ export class AdsService {
   // объявление уходит на модерацию (activate) без повторной проверки, так что
   // непроверенная единица в черновике обошла бы это правило.
   private async assertUnitAllowedForCategory(categoryId: string, unit: PriceUnit, selectingCategory = false) {
-    const category = await this.prisma.category.findUnique({
+    this.checkPriceUnit(categoryId, await this.loadPriceCategory(categoryId), unit, selectingCategory)
+  }
+
+  private loadPriceCategory(categoryId: string) {
+    return this.prisma.category.findUnique({
       where: { id: categoryId },
       select: { priceUnits: true, status: true, isSelectable: true }
     })
+  }
 
+  private checkPriceUnit(
+    categoryId: string,
+    category: Awaited<ReturnType<AdsService['loadPriceCategory']>>,
+    unit: PriceUnit,
+    selectingCategory: boolean
+  ) {
     if (selectingCategory && !category) throw new NotFoundException('Категория не найдена')
     if (selectingCategory && category && !canSelectCategory(category)) {
       throw new BadRequestException('Категория недоступна для размещения новых объявлений')
@@ -1275,7 +1313,7 @@ export class AdsService {
     }
   }
 
-  private async validateFileLimits(userId: string, files: Express.Multer.File[]) {
+  async photoLimit(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: { premiumUntil: true }
@@ -1284,8 +1322,11 @@ export class AdsService {
     // Раньше сверялись с role === 'PREMIUM' — устарело: премиум теперь
     // покупается через PremiumService и хранится в premiumUntil, role в
     // этом не участвует (см. schema.prisma).
-    const maxFiles = isPremiumActive(user?.premiumUntil) ? AD_LIMITS.PREMIUM : AD_LIMITS.REGULAR
+    return isPremiumActive(user?.premiumUntil) ? AD_LIMITS.PREMIUM : AD_LIMITS.REGULAR
+  }
 
+  private async validateFileLimits(userId: string, files: Express.Multer.File[]) {
+    const maxFiles = await this.photoLimit(userId)
     if ((files?.length ?? 0) > maxFiles) {
       throw new BadRequestException(`Вы можете загрузить не более ${maxFiles} фото`)
     }
@@ -1308,7 +1349,7 @@ export class AdsService {
   // объявлению (currentImages): список приходит с клиента, и без этой
   // проверки в объявление можно было бы вписать чужую ссылку, а потом, убрав
   // её, удалить чужой файл из S3.
-  private async saveWithImages<T>(
+  async saveWithImages<T>(
     currentImages: string[],
     keepImages: string[] | undefined,
     newFiles: Express.Multer.File[] | undefined,
@@ -1352,14 +1393,18 @@ export class AdsService {
   // Best-effort: сбой S3 при очистке не должен превращать успешную операцию в
   // ошибку для пользователя. Файл, который не удалось удалить, остаётся лишним
   // объектом в бакете (FileService уже пишет причину в лог).
-  private async deleteImagesQuietly(urls: string[]) {
-    const results = await Promise.allSettled(urls.map(url => this.fileService.deleteFileByUrl(url)))
-
-    results.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        this.logger.warn(`Не удалось удалить фото ${urls[index]} из S3: ${(result.reason as Error).message}`)
-      }
-    })
+  async deleteImagesQuietly(urls: string[]) {
+    for (let i = 0; i < urls.length; i += 8) {
+      await Promise.all(
+        urls.slice(i, i + 8).map(async url => {
+          try {
+            await this.fileService.deleteFileByUrl(url)
+          } catch (error) {
+            this.logger.warn(`Не удалось удалить фото ${url} из S3: ${(error as Error).message}`)
+          }
+        })
+      )
+    }
   }
 
   // Платёж за поднятие или пакет услуг, который пользователь ещё может
@@ -1421,15 +1466,7 @@ export class AdsService {
       rest.categoryId && rest.categoryId !== ad.categoryId ? undefined : ad.features
     )
 
-    let normalizedPhone = phone
-
-    if (phone !== undefined && phone !== '') {
-      normalizedPhone = normalizePhone(phone)
-
-      if (!normalizedPhone) {
-        throw new BadRequestException('Некорректный номер телефона')
-      }
-    }
+    const normalizedPhone = phone == null ? undefined : await adPhoneResolver(this.prisma, userId)(phone, ad.phone)
 
     // PUBLISHED после правок уходит на повторную модерацию — уже было так.
     // REJECTED — та же логика (и тот же переход REJECTED -> PENDING, что
@@ -1542,12 +1579,8 @@ export class AdsService {
 
     await this.assertFeatureRanges(ad.categoryId, ad.features, ad.features)
     const normalizedPhone =
-      updateDto?.phone === '' ? '' : updateDto?.phone !== undefined ? normalizePhone(updateDto.phone) : undefined
+      updateDto?.phone == null ? undefined : await adPhoneResolver(this.prisma, userId)(updateDto.phone, ad.phone)
     const pricePatch = adPricePatch(ad, updateDto ?? {})
-
-    if (normalizedPhone !== undefined && normalizedPhone !== '' && !normalizedPhone) {
-      throw new BadRequestException('Некорректный номер телефона')
-    }
 
     const hasChanges =
       updateDto &&
@@ -1719,6 +1752,7 @@ export class AdsService {
       if (missing.length > 0) {
         throw new BadRequestException(`Чтобы опубликовать, заполните: ${missing.join(', ')}`)
       }
+      if (ad.phone) await adPhoneResolver(this.prisma, userId)('+' + ad.phone)
     }
 
     await this.assertFeatureRanges(ad.categoryId, ad.features, ad.features)
@@ -1778,7 +1812,7 @@ export class AdsService {
     // Как при update, оставляем старую единицу только в исходной категории.
     if (!previous || unit !== previous.unit) await this.assertUnitAllowedForCategory(dto.categoryId, unit, !previous)
 
-    const phone = dto.phone === '' ? '' : await this.resolveDraftPhone(userId, dto.phone)
+    const phone = await this.resolveDraftPhone(userId, dto.phone, existing?.phone)
     const categoryPath = await this.categoriesService.getCategoryPath(dto.categoryId)
 
     const storedPrice = toStoredAdPrice(dto.price)
@@ -1857,23 +1891,11 @@ export class AdsService {
     }
   }
 
-  // Номер черновика: введённый, иначе основной (или первый) из профиля, иначе
-  // пусто — связь через чат. Колонка phone не допускает NULL,
-  // поэтому «нет номера» хранится пустой строкой.
-  private async resolveDraftPhone(userId: string, phone?: string): Promise<string> {
-    if (phone) {
-      const normalized = normalizePhone(phone)
-
-      if (!normalized) throw new BadRequestException('Некорректный номер телефона')
-
-      return normalized
-    }
-
-    const user = await this.userService.findById(userId)
-
-    if (!user) throw new NotFoundException('Пользователь не найден')
-
-    return user.phones.find(item => item.isPrimary)?.phone ?? user.phones[0]?.phone ?? ''
+  private async resolveDraftPhone(userId: string, phone?: string, existing?: string): Promise<string> {
+    if (phone != null) return adPhoneResolver(this.prisma, userId)(phone, existing)
+    if (existing !== undefined) return existing
+    const phones = await verifiedPhones(this.prisma, userId)
+    return phones.find(item => item.isPrimary)?.phone ?? phones[0]?.phone ?? ''
   }
 
   private buildSlugBase(title: string): string {

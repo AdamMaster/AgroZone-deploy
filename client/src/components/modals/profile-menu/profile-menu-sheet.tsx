@@ -1,21 +1,6 @@
 'use client'
 
-import {
-  Bell,
-  Building2,
-  Crown,
-  FileText,
-  Heart,
-  HelpCircle,
-  Info,
-  Layers,
-  Lock,
-  MessageCircle,
-  Palette,
-  Shield,
-  ShieldCheck,
-  User
-} from 'lucide-react'
+import { Bell, Crown, Heart, HelpCircle, Layers, MessageCircle, Palette, Shield, ShieldCheck, User } from 'lucide-react'
 import Link from 'next/link'
 
 import { OwnSellerRating } from '@/components/features/sellers/components/own-seller-rating'

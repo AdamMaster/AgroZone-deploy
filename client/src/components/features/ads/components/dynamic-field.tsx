@@ -19,6 +19,7 @@ import { normalizeUnit } from '@/shared/utils/unit-conversion'
 
 import { TypeCreateAdSchema } from '../schemes'
 import { ICategoryFeature } from '../types/ad.types'
+import { NUMERIC_FEATURE_INPUT_CLASS } from '../utils/numeric-field-styles'
 import { selectedOptions } from '../utils/packaging'
 import { PackageValuesInput } from './package-values-input'
 
@@ -59,7 +60,7 @@ export const DynamicField = ({ feature, control }: DynamicFieldProps) => {
                 </SelectContent>
               </Select>
             ) : feature.type === 'MULTI_SELECT' ? (
-              <div className='flex flex-wrap gap-2'>
+              <div className='flex flex-wrap gap-1'>
                 {selectedOptions(feature, field.value).options.map(option => {
                   const values = selectedOptions(feature, field.value).selected
                   const checked = values.includes(option)
@@ -98,14 +99,16 @@ export const DynamicField = ({ feature, control }: DynamicFieldProps) => {
               ) : (
                 <div
                   className={
-                    feature.perPack ? 'flex w-full flex-col items-start gap-2 sm:flex-row' : 'flex items-center gap-2'
+                    feature.perPack
+                      ? 'flex flex-col items-start gap-2 sm:flex-row sm:flex-wrap'
+                      : 'flex flex-wrap items-center gap-2'
                   }
                 >
                   {feature.perPack ? (
                     <PackageValuesInput value={field.value} onChange={field.onChange} label={feature.label} />
                   ) : (
                     <Input
-                      className='h-11! px-4 sm:h-12!'
+                      className={NUMERIC_FEATURE_INPUT_CLASS}
                       {...field}
                       type='number'
                       step='any'
@@ -124,7 +127,7 @@ export const DynamicField = ({ feature, control }: DynamicFieldProps) => {
                         name={`categoryFeatures.${feature.name}__unit`}
                         control={control}
                         render={({ field: unitField }) => (
-                          <div className='flex shrink-0 gap-1'>
+                          <div className='flex min-h-11 max-w-full flex-wrap items-center gap-1 sm:min-h-12'>
                             {feature.units!.map(u => {
                               const selected =
                                 normalizeUnit(String(unitField.value ?? feature.units![0]), feature.unitAliases) === u

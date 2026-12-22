@@ -1,6 +1,5 @@
 import { SettingsNav } from '@/components/features/user/components'
 import { Container } from '@/components/layout'
-import { Heading } from '@/components/ui'
 
 // Все страницы личного кабинета — только для авторизованных, данные
 // персональные и всегда живые (объявления, премиум-статус после оплаты
@@ -23,7 +22,7 @@ export default function MainLayout({
           <div className='-ml-4 hidden rounded-xl md:block'>
             <SettingsNav />
           </div>
-          <div className='relative w-full max-w-200'>{children}</div>
+          <div className='relative w-full max-w-200 min-w-0 has-data-[wide-profile-content]:max-w-none'>{children}</div>
         </div>
       </Container>
     </div>

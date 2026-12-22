@@ -6,6 +6,7 @@ export const AD_LIMITS = {
 }
 
 export const AD_MAX_FILE_SIZE = 10 * 1024 * 1024
+export const AD_PHONE_ERROR = 'Выберите подтверждённый номер своего аккаунта или оставьте поле пустым.'
 
 // Минимальная длина обязательных полей — те же числа, что в формах сайта и
 // приложения (CreateAdSchema, adFormSchema). Черновик сохраняется и без них,

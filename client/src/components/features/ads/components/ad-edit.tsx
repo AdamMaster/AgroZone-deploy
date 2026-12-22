@@ -4,7 +4,7 @@ import { notFound, useRouter } from 'next/navigation'
 
 import { Loading } from '@/components/ui'
 
-import { formatPhoneNumber } from '@/shared/utils'
+import { formatAccountPhone } from '@/shared/utils/format-phone-numbers'
 
 import { useMyAd, useUpdateAd, useUpdateAndPublishAd } from '../hooks'
 import { useSaveDraft } from '../hooks/use-save-draft-ad'
@@ -51,7 +51,7 @@ export const AdEdit = ({ id, categories }: AdEditProps) => {
     // прежнему отдаёт всегда — ?? '' только чтобы удовлетворить общий тип
     // IAd.phone, который стал опциональным из-за публичного findOne (см.
     // B2 в ROADMAP.md, ad.types.ts).
-    phone: formatPhoneNumber(ad.phone ?? ''),
+    phone: formatAccountPhone(ad.phone),
     images: ad.images,
     categoryFeatures: ad.features ?? {}
   }

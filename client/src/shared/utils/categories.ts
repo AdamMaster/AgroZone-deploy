@@ -2,6 +2,7 @@ import { ICategory } from '@/components/features/ads/types/ad.types'
 
 export interface IFlatCategory {
   id: string
+  priceUnits: string[]
   name: string
   path: string[]
   searchTerms: string[]
@@ -30,6 +31,7 @@ export const flattenCategories = (
 
     const current: IFlatCategory = {
       id: cat.id,
+      priceUnits: cat.priceUnits,
       name: cat.name,
       path: currentPath,
       searchTerms,

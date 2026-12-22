@@ -1,6 +1,6 @@
 'use client'
 
-import { useAdStore, useAppModal } from '@/store'
+import { useAdStore } from '@/store'
 import { zodResolver } from '@hookform/resolvers/zod'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
@@ -13,7 +13,6 @@ import {
   Button,
   ButtonBack,
   Field,
-  FieldButton,
   FieldError,
   FieldGroup,
   Heading,
@@ -31,17 +30,17 @@ import { Textarea } from '@/components/ui/textarea'
 
 import { PRICE_UNITS } from '@/shared/constants/units'
 import { useProfile } from '@/shared/hooks'
-import { findCategoryById, formatPhoneNumber, getPathToCategory } from '@/shared/utils'
+import { findCategoryById, getPathToCategory } from '@/shared/utils'
 
 import { CreateAdSchema, DRAFT_REQUIRED_FIELDS, DraftAdFieldsSchema, TypeCreateAdSchema } from '../schemes'
 import { ICategory, ICategoryFeature } from '../types/ad.types'
 import { validateFeatureBounds } from '../utils/feature-bounds'
 import { normalizeFeatureUnits, restoreSellerUnits } from '../utils/normalize-feature-units'
-import { isLooseSupply, packageLabel } from '../utils/packaging'
 import { reconcileCategoryFeatures } from '../utils/reconcile-category-features'
+import { AdFeatureFields, VatField } from './ad-fields'
+import { AdPhoneField, useAdPhones } from './ad-phone-field'
 import { CategoryBreadcrumbs } from './category-breadcrumbs'
 import { CategoryCascader } from './category-cascader'
-import { DynamicField } from './dynamic-field'
 import { PhotoUploader } from './photo-uploader'
 import { RejectionReason } from './rejection-reason'
 
@@ -104,7 +103,7 @@ export const AdForm = ({
       ? 'Сохранить'
       : 'Опубликовать'
   const isPremium = user?.role === 'PREMIUM'
-  const { onOpen } = useAppModal()
+  const { defaultPhone } = useAdPhones()
 
   const form = useForm<TypeCreateAdSchema>({
     resolver: zodResolver(CreateAdSchema),
@@ -125,26 +124,12 @@ export const AdForm = ({
   })
 
   useEffect(() => {
-    if (!initialData && user?.primaryPhone && !form.getValues('phone')) {
-      form.setValue('phone', formatPhoneNumber(user.primaryPhone))
+    if (!initialData && defaultPhone && !form.getValues('phone') && !form.getFieldState('phone').isTouched) {
+      form.setValue('phone', defaultPhone)
     }
-  }, [user, initialData, form])
+  }, [defaultPhone, initialData, form])
 
   const categoryId = useWatch({ control: form.control, name: 'categoryId' })
-  const pack = features.find(f => f.aliases)
-  const packaging = useWatch({
-    control: form.control,
-    name: `categoryFeatures.${pack?.name ?? 'packaging_type'}` as const
-  })
-  const loose = isLooseSupply(packaging, pack?.aliases)
-  const visible = features.filter(f => {
-    if (f.perPack && loose) return false
-    if (!f.additional && !f.legacy) return true
-    if (f.perPack && (!pack || (Array.isArray(packaging) ? packaging.length > 0 : !!packaging))) return true
-    const saved = form.getValues('categoryFeatures')?.[f.name]
-    return saved != null && saved !== '' && (!Array.isArray(saved) || saved.length > 0)
-  })
-  const mainFields = visible.map(f => packageLabel(f, packaging, pack?.aliases))
 
   const handleBack = () => {
     setStep(1)
@@ -350,27 +335,7 @@ export const AdForm = ({
               <Controller
                 name='vatIncluded'
                 control={form.control}
-                render={({ field }) => (
-                  <fieldset>
-                    <legend className='mb-2 text-sm font-medium'>НДС</legend>
-                    <div className='flex gap-2'>
-                      {[true, false].map(value => {
-                        const selected = field.value === value
-                        return (
-                          <button
-                            key={String(value)}
-                            type='button'
-                            aria-pressed={selected}
-                            onClick={() => field.onChange(selected ? null : value)}
-                            className='border-border bg-background hover:bg-muted aria-pressed:border-secondary aria-pressed:bg-secondary min-h-11 rounded-full border px-4 py-2 text-sm aria-pressed:text-white'
-                          >
-                            {value ? 'С НДС' : 'Без НДС'}
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </fieldset>
-                )}
+                render={({ field }) => <VatField value={field.value} onChange={field.onChange} />}
               />
               <Controller
                 name='description'
@@ -429,40 +394,19 @@ export const AdForm = ({
                 control={form.control}
                 render={({ field, fieldState }) => (
                   <Field data-invalid={fieldState.invalid} isInvalid={fieldState.invalid}>
-                    <InputGroup>
-                      <Label>Номер телефона</Label>
-
-                      <div className='relative w-full'>
-                        <Input
-                          className='h-11 sm:h-12'
-                          {...field}
-                          value={field.value ?? ''}
-                          type='tel'
-                          readOnly
-                          placeholder='+7 (999) 999-99-99'
-                        />
-                        <FieldButton
-                          onClick={() =>
-                            onOpen('add-phone', {
-                              phones: user?.phones ?? [],
-                              onSuccessComplete: (phone: string) => {
-                                form.setValue('phone', formatPhoneNumber(phone))
-                              }
-                            })
-                          }
-                        >
-                          {user?.primaryPhone ? 'Использовать другой номер' : 'Добавить номер'}
-                        </FieldButton>
-                      </div>
-                    </InputGroup>
+                    <AdPhoneField
+                      value={field.value}
+                      onChange={value => {
+                        field.onChange(value)
+                        field.onBlur()
+                      }}
+                    />
 
                     {fieldState.invalid && <FieldError errors={[fieldState.error]} />}
                   </Field>
                 )}
               />
-              {mainFields.map(f => (
-                <DynamicField key={f.name} feature={f} control={form.control} />
-              ))}
+              <AdFeatureFields form={form} features={features} />
             </FieldGroup>
           </div>
         )}

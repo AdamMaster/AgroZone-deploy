@@ -1,3 +1,5 @@
+import { StatusBadge } from '@/components/ui/status-badge'
+
 import { DealerFeedStatus } from '../types/dealer-feed.types'
 
 const STATUS_LABELS: Record<DealerFeedStatus, string> = {
@@ -6,16 +8,12 @@ const STATUS_LABELS: Record<DealerFeedStatus, string> = {
   REJECTED: 'Отклонён'
 }
 
-const STATUS_COLORS: Record<DealerFeedStatus, string> = {
-  PENDING_REVIEW: 'bg-amber-200',
-  APPROVED: 'bg-green-200',
-  REJECTED: 'bg-red-200'
-}
+const STATUS_TONES = {
+  PENDING_REVIEW: 'warning',
+  APPROVED: 'success',
+  REJECTED: 'error'
+} as const satisfies Record<DealerFeedStatus, string>
 
 export const DealerFeedStatusBadge = ({ status }: { status: DealerFeedStatus }) => {
-  return (
-    <span className={`flex w-fit items-center rounded-2xl px-2 py-0.5 text-xs ${STATUS_COLORS[status]}`}>
-      {STATUS_LABELS[status]}
-    </span>
-  )
+  return <StatusBadge tone={STATUS_TONES[status]}>{STATUS_LABELS[status]}</StatusBadge>
 }

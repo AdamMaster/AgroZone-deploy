@@ -83,19 +83,14 @@ export class DealerFeedsService {
   // синхронизации, см. DealerFeedSyncService). Доступен и самому дилеру
   // (самопроверка перед/после подключения), и админу (см. controller) —
   // на одних и тех же данных фида, поэтому единая реализация.
-  async previewByUrl(url: string) {
-    const result = await this.parser.fetchAndParse(url)
-    return this.summarize(result)
-  }
-
   async previewMine(userId: string) {
     const feed = await this.getMineOrThrow(userId)
-    return this.previewByUrl(feed.url)
+    return this.summarize(await this.parser.fetchAndParse(feed))
   }
 
   async previewById(id: string) {
     const feed = await this.getByIdOrThrow(id)
-    return this.previewByUrl(feed.url)
+    return this.summarize(await this.parser.fetchAndParse(feed))
   }
 
   private summarize(result: DealerFeedParseResult) {

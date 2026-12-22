@@ -2,12 +2,13 @@ import { canSelectCategory } from '@/categories/category-selection'
 import { catalogFeatures, isPackaging, canonicalPackage } from '@/categories/catalog-features'
 import { featureRangeErrors } from '@/categories/feature-range'
 import { parseMeasurement } from '@/categories/measurement-units'
-import { Injectable, Logger } from '@nestjs/common'
-import { XMLParser } from 'fast-xml-parser'
+import { BadRequestException, Injectable, Logger } from '@nestjs/common'
+import { XMLParser, XMLValidator } from 'fast-xml-parser'
+import { downloadPublicResource } from '../utils/download-public-resource'
 
 import { PrismaService } from '@/prisma/prisma.service'
-import { FeatureType } from '@/generated/prisma/client'
-import { normalizePhone } from '@/libs/common/utils/phone.util'
+import { type DealerFeed, FeatureType } from '@/generated/prisma/client'
+import { adPhoneResolver } from '@/ads/utils/ad-phone'
 
 import {
   DEALER_FEED_FETCH_TIMEOUT_MS,
@@ -39,6 +40,7 @@ export class DealerFeedParserService {
     ignoreAttributes: false,
     attributeNamePrefix: '@_',
     trimValues: true,
+    parseTagValue: false,
     // Поля, которые должны стать массивом, даже если в фиде всего один
     // элемент (иначе fast-xml-parser отдаёт одиночный объект вместо
     // массива из одного элемента, и код разбора пришлось бы дублировать
@@ -53,7 +55,8 @@ export class DealerFeedParserService {
   // globalError; ошибки ОТДЕЛЬНЫХ позиций — в errors, не блокируя
   // остальные валидные позиции (одна битая позиция не должна ронять весь
   // импорт сотни остальных).
-  async fetchAndParse(feedUrl: string): Promise<DealerFeedParseResult> {
+  async fetchAndParse(feed: Pick<DealerFeed, 'id' | 'url' | 'userId'>): Promise<DealerFeedParseResult> {
+    const feedUrl = feed.url
     let xml: string
 
     try {
@@ -91,56 +94,23 @@ export class DealerFeedParserService {
       }
     }
 
-    return this.validateOffers(raw)
+    const existing = await this.prisma.ad.findMany({
+      where: { dealerFeedId: feed.id, userId: feed.userId },
+      select: { externalId: true, phone: true }
+    })
+    return this.validateOffers(raw, feed.userId, new Map(existing.map(ad => [ad.externalId, ad.phone])))
   }
 
   private async download(feedUrl: string): Promise<string> {
-    let parsedUrl: URL
-
-    try {
-      parsedUrl = new URL(feedUrl)
-    } catch {
-      throw new Error('Некорректная ссылка на фид')
-    }
-
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      throw new Error('Ссылка на фид должна быть по протоколу http(s)')
-    }
-
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), DEALER_FEED_FETCH_TIMEOUT_MS)
-
-    let response: Response
-
-    try {
-      response = await fetch(parsedUrl, { signal: controller.signal })
-    } catch {
-      throw new Error('Не удалось подключиться по ссылке на фид (сервер не отвечает или недоступен)')
-    } finally {
-      clearTimeout(timeout)
-    }
-
-    if (!response.ok) {
-      throw new Error(`Сервер дилера вернул ошибку ${response.status} при запросе фида`)
-    }
-
-    const contentLength = response.headers.get('content-length')
-    if (contentLength && Number(contentLength) > DEALER_FEED_MAX_FILE_SIZE_BYTES) {
-      throw new Error(
-        `Файл фида слишком большой (${Math.round(Number(contentLength) / 1024 / 1024)} МБ, максимум ${DEALER_FEED_MAX_FILE_SIZE_BYTES / 1024 / 1024} МБ)`
-      )
-    }
-
-    const text = await response.text()
-
-    if (Buffer.byteLength(text, 'utf-8') > DEALER_FEED_MAX_FILE_SIZE_BYTES) {
-      throw new Error(`Файл фида слишком большой, максимум ${DEALER_FEED_MAX_FILE_SIZE_BYTES / 1024 / 1024} МБ`)
-    }
-
-    return text
+    const { buffer } = await downloadPublicResource(feedUrl, {
+      timeoutMs: DEALER_FEED_FETCH_TIMEOUT_MS,
+      maxBytes: DEALER_FEED_MAX_FILE_SIZE_BYTES
+    })
+    return buffer.toString('utf8')
   }
 
   private parseXml(xml: string): RawFeedOffer[] {
+    if (/<!DOCTYPE\s/i.test(xml) || XMLValidator.validate(xml) !== true) throw new Error('Некорректный XML')
     const parsed = this.xmlParser.parse(xml)
 
     const offersNode = parsed?.offers?.offer
@@ -205,7 +175,12 @@ export class DealerFeedParserService {
     return str.length > 0 ? str : null
   }
 
-  private async validateOffers(rawOffers: RawFeedOffer[]): Promise<DealerFeedParseResult> {
+  private async validateOffers(
+    rawOffers: RawFeedOffer[],
+    userId: string,
+    previous: ReadonlyMap<string | null, string>
+  ): Promise<DealerFeedParseResult> {
+    const resolvePhone = adPhoneResolver(this.prisma, userId)
     const errors: FeedOfferError[] = []
     const valid: ValidatedFeedOffer[] = []
     const seenIds = new Set<string>()
@@ -244,8 +219,9 @@ export class DealerFeedParserService {
         continue
       }
 
-      const price = offer.price ? Number(offer.price.replace(/[^\d.]/g, '')) : NaN
-      if (!offer.price || !Number.isFinite(price) || price <= 0) {
+      const priceText = offer.price?.trim() ?? ''
+      const price = /^\d+(?:[.,]\d+)?$/.test(priceText) ? Number(priceText.replace(',', '.')) : NaN
+      if (!Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(Math.round(price))) {
         fail('Поле price отсутствует или не является положительным числом')
         continue
       }
@@ -270,16 +246,13 @@ export class DealerFeedParserService {
         continue
       }
 
-      if (!offer.phone) {
-        fail('Отсутствует обязательное поле phone')
-        continue
-      }
-
+      const oldPhone = previous.get(offer.id)
       let normalizedPhone: string
       try {
-        normalizedPhone = normalizePhone(offer.phone)
-      } catch {
-        fail(`Некорректный номер телефона "${offer.phone}"`)
+        normalizedPhone = offer.phone ? await resolvePhone(offer.phone, oldPhone) : (oldPhone ?? '')
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error
+        fail(error.message)
         continue
       }
 

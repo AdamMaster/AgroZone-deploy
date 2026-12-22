@@ -79,3 +79,6 @@ export const isValidPhone = (value: string) => {
 // Телефон для отправки на сервер: "+" и цифры без пробелов и скобок.
 // Плюс нужен, чтобы сервер не принял иностранный номер на «8» за российский.
 export const phoneToApi = (value: string) => `+${value.replace(/\D/g, '')}`
+
+// В профиле и объявлениях уже хранится код страны, включая коды на 8 и 9.
+export const formatAccountPhone = (phone?: string | null) => (phone ? formatPhoneNumber(phoneToApi(phone)) : '')

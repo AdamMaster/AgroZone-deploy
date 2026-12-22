@@ -19,6 +19,7 @@ import { useArchiveAd } from '../hooks/use-archive-ad'
 import { isAdRemovable } from '../utils/is-ad-removable'
 import { AdPhoto } from './ad-photo'
 import { AdRemoveConfirmDialog } from './ad-remove-confirm-dialog'
+import { AdStatusBadge } from './ad-status-badge'
 
 // Один и тот же вид кнопки «Ещё» для всех статусов объявления.
 const MENU_TRIGGER_CLASS_NAME =
@@ -231,9 +232,7 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
               {ad.status === 'PENDING' && (
                 <Tooltip>
                   <TooltipTrigger className='-order-1'>
-                    <span className='mb-1 flex w-fit items-center rounded-2xl bg-amber-200 px-2 py-0.5 text-xs dark:text-neutral-900'>
-                      На модерации
-                    </span>
+                    <AdStatusBadge status={ad.status} className='mb-1' />
                   </TooltipTrigger>
                   <TooltipContent>
                     Мы проверяем объявление на соответствие правилам площадки. Обычно модерация занимает около 15 минут,
@@ -241,17 +240,11 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
                   </TooltipContent>
                 </Tooltip>
               )}
-              {ad.status === 'EXPIRED' && (
-                <span className='flex w-fit items-center rounded-2xl bg-amber-200 px-2 py-0.5 text-xs'>
-                  Срок действия истек
-                </span>
-              )}
+              {ad.status === 'EXPIRED' && <AdStatusBadge status={ad.status} />}
               {isSuspended && (
                 <Tooltip>
                   <TooltipTrigger className='-order-1'>
-                    <span className='mb-1 flex w-fit items-center rounded-2xl bg-red-100 px-2 py-0.5 text-xs text-red-600'>
-                      Приостановлено
-                    </span>
+                    <AdStatusBadge status={ad.status} className='mb-1' />
                   </TooltipTrigger>
                   <TooltipContent>
                     На вас поступили жалобы, объявление скрыто от покупателей до решения модератора. Изменить или

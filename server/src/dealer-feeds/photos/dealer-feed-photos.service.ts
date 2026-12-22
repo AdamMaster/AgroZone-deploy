@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 
 import { FileService } from '@/file/file.service'
+import { downloadPublicResource } from '../utils/download-public-resource'
 
 import {
   DEALER_FEED_ALLOWED_IMAGE_CONTENT_TYPES,
@@ -90,58 +91,26 @@ export class DealerFeedPhotosService {
   }
 
   private async downloadAndUpload(sourceUrl: string): Promise<string | null> {
-    let parsedUrl: URL
-
+    let resource: Awaited<ReturnType<typeof downloadPublicResource>>
     try {
-      parsedUrl = new URL(sourceUrl)
-    } catch {
-      return null
-    }
-
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
-      return null
-    }
-
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), DEALER_FEED_IMAGE_FETCH_TIMEOUT_MS)
-
-    let response: Response
-
-    try {
-      response = await fetch(parsedUrl, { signal: controller.signal })
+      resource = await downloadPublicResource(sourceUrl, {
+        timeoutMs: DEALER_FEED_IMAGE_FETCH_TIMEOUT_MS,
+        maxBytes: DEALER_FEED_MAX_IMAGE_SIZE_BYTES,
+        contentTypes: DEALER_FEED_ALLOWED_IMAGE_CONTENT_TYPES
+      })
     } catch (error) {
-      this.logger.warn(`Не удалось скачать фото ${sourceUrl}: ${(error as Error).message}`)
-      return null
-    } finally {
-      clearTimeout(timeout)
-    }
-
-    if (!response.ok) {
-      this.logger.warn(`Сервер дилера вернул ${response.status} при скачивании фото ${sourceUrl}`)
+      this.logger.warn('Не удалось скачать фото фида: ' + (error as Error).message)
       return null
     }
-
-    const contentType = response.headers.get('content-type')?.split(';')[0]?.trim()
-
-    if (!contentType || !DEALER_FEED_ALLOWED_IMAGE_CONTENT_TYPES.includes(contentType)) {
-      this.logger.warn(`Фото ${sourceUrl} имеет неподдерживаемый content-type: ${contentType ?? 'отсутствует'}`)
-      return null
-    }
-
-    const arrayBuffer = await response.arrayBuffer()
-
-    if (arrayBuffer.byteLength === 0 || arrayBuffer.byteLength > DEALER_FEED_MAX_IMAGE_SIZE_BYTES) {
-      this.logger.warn(`Фото ${sourceUrl} превышает допустимый размер или пустое (${arrayBuffer.byteLength} байт)`)
-      return null
-    }
+    const { buffer, contentType } = resource
 
     const extension = contentType.split('/')[1] === 'jpeg' ? 'jpg' : contentType.split('/')[1]
 
     const fakeFile = {
-      buffer: Buffer.from(arrayBuffer),
+      buffer: buffer,
       mimetype: contentType,
       originalname: `feed-photo.${extension}`,
-      size: arrayBuffer.byteLength
+      size: buffer.byteLength
     } as Express.Multer.File
 
     try {
