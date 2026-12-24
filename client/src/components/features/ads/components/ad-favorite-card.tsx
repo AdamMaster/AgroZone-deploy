@@ -18,7 +18,7 @@ export const AdFavoriteCard = ({ favorite }: AdFavoriteCardProps) => {
   const { removeFavorite, isRemovingFavorite } = useRemoveFavorite()
 
   return (
-    <div className='flex max-w-122 gap-2.5 sm:gap-4'>
+    <div className='flex max-w-132 gap-2.5 sm:gap-4'>
       <Link
         href={`/ads/${favorite.id}`}
         className='relative flex h-20 w-22 flex-shrink-0 items-center justify-center overflow-hidden rounded-lg bg-slate-100 sm:h-30 sm:w-40'
@@ -37,7 +37,7 @@ export const AdFavoriteCard = ({ favorite }: AdFavoriteCardProps) => {
       </Link>
 
       <div className='flex flex-grow flex-col'>
-        <div className='relative flex gap-3'>
+        <div className='relative flex gap-3 pr-8'>
           <Heading level={4} className='font-normal sm:text-lg sm:font-bold'>
             <Link href={`/ads/${favorite.id}`} className='hover:text-primary'>
               {favorite.title}
