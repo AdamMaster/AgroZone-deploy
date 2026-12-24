@@ -231,7 +231,7 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
               </div>
               {ad.status === 'PENDING' && (
                 <Tooltip>
-                  <TooltipTrigger className='-order-1'>
+                  <TooltipTrigger className='-order-1 w-fit'>
                     <AdStatusBadge status={ad.status} className='mb-1' />
                   </TooltipTrigger>
                   <TooltipContent>
@@ -243,7 +243,7 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
               {ad.status === 'EXPIRED' && <AdStatusBadge status={ad.status} />}
               {isSuspended && (
                 <Tooltip>
-                  <TooltipTrigger className='-order-1'>
+                  <TooltipTrigger className='-order-1 w-fit'>
                     <AdStatusBadge status={ad.status} className='mb-1' />
                   </TooltipTrigger>
                   <TooltipContent>
