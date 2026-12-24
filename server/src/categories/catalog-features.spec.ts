@@ -37,7 +37,9 @@ it('keeps one profile per leaf and exposes only filters that sellers can fill', 
       for (const key of [profile.supply.key, 'minimum_order']) {
         expect(fields.find(field => field.name === key)).toMatchObject({
           filterable: true,
-          units: profile.supply.units.split(' ')
+          units: key === 'minimum_order' && id === 'cat_09vzt23'
+            ? ['кг', 'т', 'г']
+            : expect.arrayContaining(profile.supply.units.split(' '))
         })
       }
     }

@@ -7,6 +7,11 @@ import { CategoryFeature, CategoryStatus } from '@/generated/prisma/client'
 import { EmbeddingsService } from '@/libs/embeddings/embeddings.service'
 import { TtlCache } from '@/libs/common/utils/ttl-cache.util'
 import { computeTermScore } from './utils/semantic-search.util'
+import {
+  buildTrustedCategoryIndex,
+  normalizeCategoryTerm,
+  type SearchDictionaryCategory
+} from './category-search-dictionary'
 
 const CATEGORY_TREE_CACHE_TTL_MS = 10 * 60 * 1000
 
@@ -35,6 +40,7 @@ interface CachedCategoryTerm {
   categoryName: string
   categorySlug: string
   parentName: string | null
+  penalty: number
 }
 
 export interface CategoryWithChildren {
@@ -83,6 +89,7 @@ export class CategoriesService implements OnModuleInit {
   // dev-сервер, чтобы onModuleInit перечитал таблицу заново. Это тот же
   // компромисс, что и с прогревом модели в EmbeddingsService.onModuleInit.
   private termCache: CachedCategoryTerm[] = []
+  private trustedTerms = new Map<string, SearchDictionaryCategory[]>()
 
   // Дерево категорий запрашивается на каждой странице сайта (общий layout,
   // без кэша на стороне Next.js) и дополнительно на каталоге, правке и
@@ -126,30 +133,50 @@ export class CategoriesService implements OnModuleInit {
   }
 
   async reloadTermCache(): Promise<void> {
-    const terms = await this.prisma.categoryTerm.findMany({
-      // Только листовые категории — см. searchBySemantic ниже, почему.
-      where: { category: { status: CategoryStatus.ACTIVE, isSelectable: true, children: { none: {} } } },
-      select: {
-        term: true,
-        embedding: true,
-        category: {
-          select: {
-            id: true,
-            name: true,
-            slug: true,
-            parent: { select: { name: true } }
+    const selectable = { status: CategoryStatus.ACTIVE, isSelectable: true, children: { none: {} } } as const
+    const [categories, terms] = await Promise.all([
+      this.prisma.category.findMany({
+        where: selectable,
+        select: { id: true, name: true, slug: true, aliases: true, parent: { select: { name: true } } }
+      }),
+      this.prisma.categoryTerm.findMany({
+        // Только листовые категории — см. searchBySemantic ниже, почему.
+        where: { category: selectable },
+        select: {
+          term: true,
+          embedding: true,
+          category: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              parent: { select: { name: true } }
+            }
           }
         }
-      }
+      })
+    ])
+    const trusted = buildTrustedCategoryIndex(categories)
+    const termOwners = new Map<string, Set<string>>()
+    const filtered = terms.filter(item => {
+      const key = normalizeCategoryTerm(item.term)
+      const owners = trusted.get(key)
+      if (!key || !item.embedding.length || (owners && !owners.some(owner => owner.id === item.category.id)))
+        return false
+      const ids = termOwners.get(key) ?? new Set<string>()
+      ids.add(item.category.id)
+      termOwners.set(key, ids)
+      return true
     })
-
-    this.termCache = terms.map(item => ({
+    this.trustedTerms = trusted
+    this.termCache = filtered.map(item => ({
       term: item.term,
       embedding: item.embedding,
       categoryId: item.category.id,
       categoryName: item.category.name,
       categorySlug: item.category.slug,
-      parentName: item.category.parent?.name ?? null
+      parentName: item.category.parent?.name ?? null,
+      penalty: Math.min(0.06, 0.02 * Math.log2(termOwners.get(normalizeCategoryTerm(item.term))?.size ?? 1))
     }))
 
     this.logger.log(`Кэш терминов категорий для семантического поиска загружен: ${this.termCache.length} терминов`)
@@ -334,9 +361,28 @@ export class CategoriesService implements OnModuleInit {
    * уточнить дальше.
    */
   async searchBySemantic(query: string, limit = 5): Promise<CategorySearchResult[]> {
-    const q = query.trim()
+    const q = normalizeCategoryTerm(query)
 
     if (q.length < 2) return []
+    const exact = this.trustedTerms.get(q)
+    if (exact?.length) {
+      return [...exact]
+        .sort(
+          (a, b) =>
+            Number(normalizeCategoryTerm(b.name) === q) - Number(normalizeCategoryTerm(a.name) === q) ||
+            a.name.localeCompare(b.name, 'ru') ||
+            a.id.localeCompare(b.id)
+        )
+        .slice(0, limit)
+        .map(category => ({
+          id: category.id,
+          name: category.name,
+          slug: category.slug,
+          parentName: category.parent?.name ?? null,
+          matchedTerm: q,
+          score: 1
+        }))
+    }
 
     const queryVector = await this.embeddingsService.getQueryEmbedding(q)
 
@@ -352,7 +398,7 @@ export class CategoriesService implements OnModuleInit {
       // орфографические совпадения, не перекрывая настоящий семантический
       // сигнал на длинных запросах, где лексическая близость естественным
       // образом мала.
-      const score = computeTermScore(queryVector, item.embedding, q, item.term, this.lexicalBoostWeight)
+      const score = computeTermScore(queryVector, item.embedding, q, item.term, this.lexicalBoostWeight) - item.penalty
       const current = bestByCategory.get(item.categoryId)
 
       if (!current || score > current.score) {

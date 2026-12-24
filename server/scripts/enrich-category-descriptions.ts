@@ -144,7 +144,7 @@ function buildPrompt(categoryName: string, ancestorNames: string[]): string {
       `Перечисли через запятую 15-25 слов и словосочетаний, которые человек может ввести в поиск, ` +
       `имея в виду именно эту услугу — обязательно включи разговорные синонимы самого действия/услуги ` +
       `(например для перевозок: "доставка", "транспортировка", "логистика", "экспедирование"), ` +
-      `а также конкретные объекты, товары или культуры, к которым эта услуга применяется. ` +
+      `Не перечисляй отдельные названия объектов, товаров, культур или техники. Допускаются только фразы, указывающие на саму услугу (например «аренда трактора», а не «трактор»). ` +
       `Не пиши вступление, пояснения, нумерацию или заключение — верни только сам список через запятую.`
     )
   }
@@ -154,6 +154,7 @@ function buildPrompt(categoryName: string, ancestorNames: string[]): string {
     `Есть категория объявлений: "${categoryName}"${parentContext}. ` +
     `Перечисли через запятую 15-25 конкретных примеров товаров, культур, пород, сортов, видов ` +
     `и их обиходных/разговорных названий, которые логично отнести именно к этой категории, а не к соседним. ` +
+    `Не включай сырьё, средства ухода, корм, оборудование для работы с товаром, клиентов, услуги и конечные продукты переработки, если они сами не являются товаром этой категории. Не заполняй список нерелевантными терминами ради количества. ` +
     `Не пиши вступление, пояснения, нумерацию или заключение — верни только сам список через запятую.`
   )
 }
@@ -204,10 +205,8 @@ function getAncestorNames(categoryId: string, byId: Map<string, { name: string; 
 }
 
 // Отбрасывает термины, семантически далёкие от названия категории —
-// вероятные галлюцинации GigaChat. Пустой результат (весь список
-// отфильтровался) — подозрительный случай сам по себе, скорее промах
-// порога, чем реальность: лучше сохранить термины как есть и дать
-// возможность проверить глазами, чем остаться совсем без description.
+// вероятные галлюцинации GigaChat. Если весь список не прошёл проверку,
+// прежнее описание сохраняется и категория требует ручной проверки.
 async function filterHallucinatedTerms(categoryName: string, terms: string[]): Promise<string[]> {
   if (terms.length === 0) return terms
 
@@ -235,9 +234,9 @@ async function filterHallucinatedTerms(categoryName: string, terms: string[]): P
   }
 
   if (kept.length === 0) {
-    console.log(`   ⚠ фильтр отбросил ВСЕ термины у "${categoryName}" — похоже на промах порога, оставляю как есть`)
+    console.log(`   ⚠ фильтр отбросил ВСЕ термины у "${categoryName}" — требуется проверка`)
 
-    return terms
+    return []
   }
 
   return kept
@@ -276,6 +275,7 @@ async function run() {
     try {
       const generated = await gigaChatService.generateText(prompt)
       const terms = await filterHallucinatedTerms(category.name, splitTerms(generated))
+      if (!terms.length) continue
       const finalDescription = terms.join(', ')
 
       await prisma.category.update({
@@ -297,5 +297,8 @@ async function run() {
 }
 
 run()
-  .catch(console.error)
+  .catch(error => {
+    console.error(error)
+    process.exitCode = 1
+  })
   .finally(() => prisma.$disconnect())

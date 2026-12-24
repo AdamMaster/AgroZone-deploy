@@ -3,6 +3,19 @@ import { getUnitPolicy } from './measurement-units'
 import { legacyKeysFor } from './feature-keys'
 import { categoryProfiles, newFields, type CatalogProfile } from './catalog-profiles'
 
+const gramsForMinimumOrder = new Set([
+  'cat_09vzt23', // Икра рыбы
+  'cat_14gaaqi', // Пряности, специи, приправы
+  'cat_02ejdeq', // Чай, кофе, какао-напитки
+  'cat_1kzzueq', // Какао-порошок, какао-бобы, кэроб
+  'cat_07ii45g', // Экстракты растительные пищевые
+  'cat_0lx6sh6', // Микрозелень
+  'cat_0jp7o5w', // Перга, пыльца
+  'cat_0ebj1vf', // Прополис
+  'cat_10zckab', // Маточное молочко, трутневый гомогенат
+  'cat_1yj1jmo' // Сушёные цветы
+])
+
 const aliases = new Map<string, string>([
   ['Мешки', 'Мешок'],
   ['Мешки (бумажные/ПП)', 'Мешок'],
@@ -157,6 +170,14 @@ export function catalogFeatures(categoryId: string, original: CategoryFeature[])
     if (!definition) return []
     const saleField = supply && (key === supply.key || key === 'minimum_order')
     const units = saleField ? supply.units.split(' ') : definition.units
+    if (
+      key === 'minimum_order' &&
+      gramsForMinimumOrder.has(categoryId) &&
+      units.includes('кг') &&
+      !units.includes('г')
+    ) {
+      units.push('г')
+    }
     const field = saleField
       ? {
           ...definition,

@@ -1,8 +1,7 @@
-import { PrismaPg } from '@prisma/adapter-pg'
-import { Pool } from 'pg'
-import { PrismaClient } from '../src/generated/prisma/client'
+import { PrismaService } from '../src/prisma/prisma.service'
+import { ConfigService } from '@nestjs/config'
+import { CategoriesService } from '../src/categories/categories.service'
 import { EmbeddingsService } from '../src/libs/embeddings/embeddings.service'
-import { computeTermScore } from '../src/categories/utils/semantic-search.util'
 
 // Калибровочный/регрессионный скрипт — прогоняет набор контрольных
 // запросов через ТОЧНО ТАКОЙ ЖЕ алгоритм, что и живой
@@ -25,17 +24,15 @@ import { computeTermScore } from '../src/categories/utils/semantic-search.util'
 // нужен доступ к БД (актуальные CategoryTerm) и к сети (если модель ещё не
 // скачана на этом окружении/её кэш пуст).
 //
-//   npx dotenv -e .env -- ts-node scripts/test-search-quality.ts
-//   npx dotenv -e .env -- ts-node scripts/test-search-quality.ts --min-score=0.7 --lexical-weight=0.06
+//   npx dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/test-search-quality.ts
+//   npx dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/test-search-quality.ts --min-score=0.7 --lexical-weight=0.06
 //
 // --min-score / --lexical-weight — только для ЭТОГО прогона (ничего не
 // пишут в БД и не трогают .env) — сравнить, как разные значения порога
 // делят один и тот же список результатов на "показать"/"не показывать",
 // прежде чем реально выставлять CATEGORY_SEARCH_MIN_SCORE в проде.
 
-const pool = new Pool({ connectionString: process.env.POSTGRES_URI })
-const adapter = new PrismaPg(pool)
-const prisma = new PrismaClient({ adapter })
+const prisma = new PrismaService()
 
 const embeddingsService = new EmbeddingsService()
 
@@ -63,70 +60,38 @@ const lexicalBoostWeight = argNumber('--lexical-weight', 0.06)
 // Список стоит пополнять реальными случаями, которые найдёте вручную —
 // это же регрессионный набор на будущее (в том числе на следующую смену
 // модели).
-const TEST_QUERIES = ['туи', 'ель голубая', 'доставка урожая', 'трактор', 'йцкрпйукрен', 'фвафвафыв']
-
-interface CachedTerm {
-  term: string
-  embedding: number[]
-  categoryId: string
-  categoryName: string
-  categorySlug: string
-  parentName: string | null
-}
-
-async function loadTermCache(): Promise<CachedTerm[]> {
-  const terms = await prisma.categoryTerm.findMany({
-    where: { category: { children: { none: {} } } },
-    select: {
-      term: true,
-      embedding: true,
-      category: {
-        select: { id: true, name: true, slug: true, parent: { select: { name: true } } }
-      }
-    }
-  })
-
-  return terms.map(item => ({
-    term: item.term,
-    embedding: item.embedding,
-    categoryId: item.category.id,
-    categoryName: item.category.name,
-    categorySlug: item.category.slug,
-    parentName: item.category.parent?.name ?? null
-  }))
-}
+const TEST_QUERIES = [
+  'туи',
+  'ель голубая',
+  'доставка урожая',
+  'трактор',
+  'МТЗ-82',
+  'комбайн',
+  'карбамид',
+  'гербицид',
+  'волчок',
+  'картошка',
+  'гала',
+  'доильный аппарат',
+  'комбикорм для кур',
+  'сено люцерна',
+  'семена подсолнечника',
+  'йцкрпйукрен',
+  'фвафвафыв'
+]
 
 async function run() {
   console.log(`Параметры прогона: min-score=${minScore}, lexical-weight=${lexicalBoostWeight}\n`)
 
-  const termCache = await loadTermCache()
-
-  console.log(`Термин-кэш загружен: ${termCache.length} терминов\n`)
+  const config = new ConfigService({
+    CATEGORY_SEARCH_MIN_SCORE: '0',
+    CATEGORY_SEARCH_LEXICAL_BOOST_WEIGHT: String(lexicalBoostWeight)
+  })
+  const service = new CategoriesService(prisma, embeddingsService, config)
+  await service.reloadTermCache()
 
   for (const query of TEST_QUERIES) {
-    const queryVector = await embeddingsService.getQueryEmbedding(query)
-
-    const bestByCategory = new Map<
-      string,
-      { name: string; parentName: string | null; matchedTerm: string; score: number }
-    >()
-
-    for (const item of termCache) {
-      const score = computeTermScore(queryVector, item.embedding, query, item.term, lexicalBoostWeight)
-      const current = bestByCategory.get(item.categoryId)
-
-      if (!current || score > current.score) {
-        bestByCategory.set(item.categoryId, {
-          name: item.categoryName,
-          parentName: item.parentName,
-          matchedTerm: item.term,
-          score
-        })
-      }
-    }
-
-    const top5 = [...bestByCategory.values()].sort((a, b) => b.score - a.score).slice(0, 5)
-
+    const top5 = await service.searchBySemantic(query)
     console.log(`Запрос: "${query}"`)
 
     if (top5.length === 0) {
@@ -152,5 +117,8 @@ async function run() {
 }
 
 run()
-  .catch(console.error)
+  .catch(error => {
+    console.error(error)
+    process.exitCode = 1
+  })
   .finally(() => prisma.$disconnect())

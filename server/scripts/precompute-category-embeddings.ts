@@ -2,6 +2,12 @@ import { PrismaPg } from '@prisma/adapter-pg'
 import { Pool } from 'pg'
 import { PrismaClient } from '../src/generated/prisma/client'
 import { EmbeddingsService } from '../src/libs/embeddings/embeddings.service'
+import {
+  buildTrustedCategoryIndex,
+  normalizeCategoryTerm,
+  trustedCategoryTerms,
+  uniqueCategoryTerms
+} from '../src/categories/category-search-dictionary'
 
 // Скрипт разовый/по требованию — запускать руками после того как обновили
 // description категорий (см. enrich-category-descriptions.ts) или добавили
@@ -57,8 +63,14 @@ async function run() {
   // --force берём все категории и полностью пересоздаём им термины.
   const categories = await prisma.category.findMany({
     where: force ? {} : { terms: { none: {} } },
-    select: { id: true, name: true, description: true }
+    select: { id: true, name: true, aliases: true, description: true }
   })
+  const trusted = buildTrustedCategoryIndex(
+    await prisma.category.findMany({
+      where: { status: 'ACTIVE', isSelectable: true, children: { none: {} } },
+      select: { id: true, name: true, aliases: true, slug: true, parent: { select: { name: true } } }
+    })
+  )
 
   if (categories.length === 0) {
     console.log('Нечего пересчитывать — у всех категорий уже есть термины (используйте --force для пересчёта).')
@@ -73,28 +85,41 @@ async function run() {
   for (const category of categories) {
     // Название категории — тоже термин (иначе точное совпадение вроде
     // "саженцы" перестанет работать так же хорошо, как раньше).
-    const terms = [category.name, ...splitTerms(category.description)]
+    const authoritative = trustedCategoryTerms(category)
+    const terms = splitTerms(category.description).filter(term => {
+      const owners = trusted.get(normalizeCategoryTerm(term))
+      return !owners || owners.some(owner => owner.id === category.id)
+    })
 
     // На всякий случай убираем дубли (GigaChat иногда повторяет термин
     // дважды в разных формах, а "туя" может совпасть с названием категории).
-    const uniqueTerms = [...new Set(terms)]
+    const uniqueTerms = uniqueCategoryTerms([...authoritative, ...terms])
 
     // Раз пересчитываем — сносим старые термины этой категории, чтобы не
     // плодить дубли при повторном запуске с --force.
-    await prisma.categoryTerm.deleteMany({ where: { categoryId: category.id } })
+    const data: { categoryId: string; term: string; embedding: number[] }[] = []
 
     for (let i = 0; i < uniqueTerms.length; i += CHUNK_SIZE) {
       const chunk = uniqueTerms.slice(i, i + CHUNK_SIZE)
       const vectors = await embeddingsService.getCategoryEmbeddings(chunk)
 
-      await prisma.categoryTerm.createMany({
-        data: chunk.map((term, indexInChunk) => ({
+      if (
+        vectors.length !== chunk.length ||
+        vectors.some(vector => !vector.length || vector.some(value => !Number.isFinite(value)))
+      )
+        throw new Error('Не удалось получить корректные векторы для ' + category.name)
+      data.push(
+        ...chunk.map((term, indexInChunk) => ({
           categoryId: category.id,
           term,
           embedding: vectors[indexInChunk]
         }))
-      })
+      )
     }
+    await prisma.$transaction([
+      prisma.categoryTerm.deleteMany({ where: { categoryId: category.id } }),
+      prisma.categoryTerm.createMany({ data })
+    ])
 
     done++
 
@@ -102,10 +127,13 @@ async function run() {
   }
 
   console.log(
-    'ГОТОВО. Теперь запустите: npx dotenv -e .env -- ts-node scripts/test-search-quality.ts — проверить контрольные запросы ПЕРЕД тем, как считать поиск рабочим на новой модели.'
+    'ГОТОВО. Теперь запустите: npx dotenv -e .env -- ts-node -r tsconfig-paths/register scripts/test-search-quality.ts — проверить контрольные запросы ПЕРЕД тем, как считать поиск рабочим на новой модели.'
   )
 }
 
 run()
-  .catch(console.error)
+  .catch(error => {
+    console.error(error)
+    process.exitCode = 1
+  })
   .finally(() => prisma.$disconnect())
