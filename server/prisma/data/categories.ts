@@ -930,14 +930,7 @@ const AGRO_FRESH_FEATURES = [
     name: FEATURE_KEYS.packaging,
     label: 'Упаковка/форма поставки',
     type: 'MULTI_SELECT',
-    options: [
-      'Ящики (дерево/пластик)',
-      'Коробки/гофрокороба',
-      'Сетки',
-      'Мешки',
-      'Пакеты/плёнка',
-      'Навалом/насыпью'
-    ]
+    options: ['Ящики (дерево/пластик)', 'Коробки/гофрокороба', 'Сетки', 'Мешки', 'Пакеты/плёнка', 'Навалом/насыпью']
   },
   { name: 'batch_weight', label: 'Доступный объём', type: 'NUMBER', units: ['кг', 'т'] },
   { name: 'minimum_order', label: 'Минимальная партия', type: 'NUMBER', units: ['кг', 'т'] },

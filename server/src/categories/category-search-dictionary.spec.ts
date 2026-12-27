@@ -49,6 +49,38 @@ describe('Словарь выбора категории', () => {
     expect(matchCategoryTerm('яблоки картофель', index)).toBeUndefined()
   })
 
+  it('учитывает назначение, состояние и количество независимо от порядка слов', () => {
+    const catalog = [
+      ...categories,
+      category('cat_0umoswa', 'Аренда спецтехники'),
+      category('cat_1rps3f4', 'Семена зерновых и зернобобовых культур'),
+      category('cat_0wtf5fu', 'Кукуруза'),
+      category('cat_0ilnm76', 'Сушёные овощи, фрукты, сухофрукты'),
+      category('cat_1gzr2wi', 'Семена овощных культур'),
+      category('cat_1j97q8l', 'Лук зелёный (перо)'),
+      category('cat_1mqk3yg', 'Лук репчатый')
+    ]
+    const index = buildTrustedCategoryIndex(catalog)
+    const cases = [
+      ['cat_0umoswa', 'трактор в аренду', 'сдам трактор МТЗ-82', 'аренда трактора'],
+      ['cat_0umoswa', 'комбайн напрокат'],
+      ['cat_1rps3f4', 'кукуруза для посева', 'посевная кукуруза', 'семена кукурузы'],
+      ['cat_0ilnm76', 'яблоки сушёные', 'сушёные яблоки', 'продам 10 кг сушёных груш'],
+      ['cat_1gs2dw7', 'продам 20 тонн картошки', 'картофель 20 т', '20 кг картофеля'],
+      ['cat_1gzr2wi', 'лук-севок', 'севок лука', 'морковь на посев'],
+      ['cat_1j97q8l', 'лук зелёный', 'зелёный лук', 'лук на перо'],
+      ['cat_1mqk3yg', 'лук репчатый'],
+      ['cat_0wtf5fu', 'кукуруза'],
+      ['cat_1a5miey', 'трактор МТЗ-82'],
+      ['cat_0tie794', 'яблоки на сок']
+    ]
+    for (const [id, ...queries] of cases) {
+      for (const query of queries) {
+        expect(matchCategoryTerm(normalizeCategoryTerm(query), index)?.[1].map(item => item.id)).toEqual([id])
+      }
+    }
+  })
+
   it('сохраняет обоснованную неоднозначность сорта', () => {
     expect(
       buildTrustedCategoryIndex(categories)
