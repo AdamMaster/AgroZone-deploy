@@ -1,4 +1,5 @@
 import { canSelectCategory } from '@/categories/category-selection'
+import { escapeSearchPattern, russianMatch, supportsRussianSearch, textMatch } from '@/search/search-pattern'
 import { recordMeasurementUnits } from '@/categories/measurement-units'
 import { normalizeFeatureKeys } from '@/categories/feature-keys'
 import { categoryPriceUnits } from '@/categories/price-units'
@@ -121,8 +122,11 @@ function formatCityLabel(city: {
 // границу слова.
 function buildRegionMatchPattern(name: string): string {
   const trimmed = name.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, '')
-  const escaped = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return wholeWordPattern(trimmed)
+}
 
+function wholeWordPattern(value: string): string {
+  const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return `\\y${escaped}\\y`
 }
 
@@ -140,6 +144,35 @@ function normalizeSearchWords(raw: string): { normalizedQuery: string; words: st
   const words = [...new Set(normalizedQuery.split(' ').filter(Boolean))].slice(0, 8)
 
   return { normalizedQuery, words }
+}
+
+const saleModifiers = new Set(['оптом', 'опт', 'врозницу', 'розница', 'розницу', 'доставка', 'доставкой'])
+
+function useRussianForProduct(word: string) {
+  return !saleModifiers.has(word) && supportsRussianSearch(word)
+}
+
+function buildSearchConditions(words: string[], useRussian: boolean) {
+  const products = words.filter(word => !saleModifiers.has(word) && word !== 'в' && word !== 'с')
+  const hasModifier = words.some(word => saleModifiers.has(word)) && products.length > 0
+  const anchors: Prisma.Sql[] = []
+  const conditions = words.map(word => {
+    const indexed = useRussian && useRussianForProduct(word)
+    const title = indexed ? russianMatch(Prisma.sql`ads.title`, word) : textMatch(Prisma.sql`ads.title`, word, true)
+    const description = indexed
+      ? russianMatch(Prisma.sql`ads.description`, word)
+      : textMatch(Prisma.sql`ads.description`, word)
+    if (hasModifier && products.includes(word)) {
+      anchors.push(Prisma.sql`(${title} OR EXISTS (
+        SELECT 1 FROM categories c WHERE c.id = ads.category_id AND ${indexed ? russianMatch(Prisma.sql`c.name`, word) : textMatch(Prisma.sql`c.name`, word)}
+      ))`)
+    }
+    return Prisma.sql`(${title} OR ${description})`
+  })
+  // Условия продажи не должны превращать упоминание товара в общем
+  // перечне ассортимента в совпадение с самим объявлением.
+  if (anchors.length) conditions.push(Prisma.sql`(${Prisma.join(anchors, ' OR ')})`)
+  return conditions
 }
 
 @Injectable()
@@ -300,33 +333,11 @@ export class AdsService {
       conditions.push(Prisma.sql`ads.category_id IN (SELECT id FROM category_tree)`)
     }
 
-    // Умный поиск (см. обсуждение с пользователем — старая версия искала
-    // ОДНОЙ слитной подстрокой ILIKE '%запрос%', не прощала опечаток и не
-    // умела сортировать по релевантности, хотя pg_trgm + GIN-индексы под
-    // это уже были заведены для автодополнения, см. search.service.ts).
-    // Слова запроса ищутся по отдельности (AND) — порядок не важен, каждое
-    // слово должно найтись в title ИЛИ description. % (similarity) — тот
-    // же оператор, что и в автодополнении, но только для слов от 4 букв:
-    // на 2-3-буквенных словах триграммное сходство слишком шумное (мало
-    // триграмм) и начинает находить случайные совпадения, поэтому короткие
-    // слова ищутся только точной подстрокой через ILIKE.
     const { normalizedQuery, words } = query.search
       ? normalizeSearchWords(query.search)
       : { normalizedQuery: '', words: [] }
 
-    if (words.length > 0) {
-      const wordConditions = words.map(word => {
-        const pattern = `%${word}%`
-        const fuzzy =
-          word.length >= 4
-            ? Prisma.sql`OR lower(ads.title) % ${word} OR lower(ads.description) % ${word}`
-            : Prisma.sql``
-
-        return Prisma.sql`(ads.title ILIKE ${pattern} OR ads.description ILIKE ${pattern} ${fuzzy})`
-      })
-
-      conditions.push(Prisma.join(wordConditions, ' AND '))
-    }
+    const useRussian = words.some(useRussianForProduct)
 
     // regionIsoCode (несмотря на название параметра — оставили для
     // совместимости с фронтом/URL) на самом деле несёт базовое название
@@ -419,24 +430,30 @@ export class AdsService {
     // с NULL вернула бы NULL и сломала бы DESC-сортировку (NULLS FIRST по
     // умолчанию для DESC в Postgres — такие строки улетели бы в начало
     // выдачи, а не в конец).
-    const searchScoreExpr =
-      words.length > 0
-        ? Prisma.sql`(
+    const useRelevanceSort = words.length > 0 && query.sortBy === undefined
+    const titleWordMatches = words
+      .filter(word => /^[\p{L}\p{N}]/u.test(word) && /[\p{L}\p{N}]$/u.test(word))
+      .map(word => Prisma.sql`(lower(ads.title) ~ ${wholeWordPattern(word)})::int`)
+    const phrasePattern = escapeSearchPattern(normalizedQuery)
+    const searchScoreExpr = useRelevanceSort
+      ? Prisma.sql`(
             similarity(lower(ads.title), ${normalizedQuery}) * 2.0
             + CASE
-                WHEN lower(ads.title) LIKE ${normalizedQuery + '%'} THEN 1.5
-                WHEN lower(ads.title) LIKE ${'%' + normalizedQuery + '%'} THEN 1.0
+                WHEN lower(ads.title) LIKE ${phrasePattern + '%'} THEN 1.5
+                WHEN lower(ads.title) LIKE ${'%' + phrasePattern + '%'} THEN 1.0
                 ELSE 0
               END
             + similarity(lower(COALESCE(ads.description, '')), ${normalizedQuery}) * 0.5
           )`
-        : Prisma.sql`0`
+      : Prisma.sql`0`
 
-    const useRelevanceSort = words.length > 0 && query.sortBy === undefined
+    const titlePriority = titleWordMatches.length
+      ? Prisma.sql`(${Prisma.join(titleWordMatches, ' + ')}) DESC,`
+      : Prisma.empty
 
     const sortMap: Record<AdsSortBy, Prisma.Sql> = {
       [AdsSortBy.DATE_DESC]: useRelevanceSort
-        ? Prisma.sql`${searchScoreExpr} DESC, ads.sort_at DESC, ads.id DESC`
+        ? Prisma.sql`${titlePriority} ${searchScoreExpr} DESC, ads.sort_at DESC, ads.id DESC`
         : Prisma.sql`ads.sort_at DESC, ads.id DESC`,
       [AdsSortBy.DATE_ASC]: Prisma.sql`ads.created_at ASC`,
       [AdsSortBy.PRICE_ASC]: Prisma.sql`ads.price ASC NULLS LAST`,
@@ -460,18 +477,28 @@ export class AdsService {
         )`
       : Prisma.sql``
 
-    const whereClause = Prisma.join(conditions, ' AND ')
+    const buildWhere = (indexed: boolean) =>
+      Prisma.join([...conditions, ...buildSearchConditions(words, indexed)], ' AND ')
+
+    let whereClause = buildWhere(useRussian)
 
     // Считаем total отдельным запросом, а не через COUNT(*) OVER() в одном
     // запросе с LIMIT/OFFSET: если запрошена страница за пределами
     // доступных данных, оконная функция просто не вернёт ни одной строки,
     // и total пришлось бы считать нулём даже когда объявления есть.
-    const countRows = await this.prisma.$queryRaw<{ count: bigint }[]>(Prisma.sql`
-      ${categoryTreeCte}
-      SELECT COUNT(*) AS count FROM ads WHERE ${whereClause}
-    `)
+    const countMatches = async (where: Prisma.Sql) => {
+      const rows = await this.prisma.$queryRaw<{ count: bigint }[]>(Prisma.sql`
+        ${categoryTreeCte}
+        SELECT COUNT(*) AS count FROM ads WHERE ${where}
+      `)
+      return Number(rows[0]?.count ?? 0)
+    }
 
-    const total = Number(countRows[0]?.count ?? 0)
+    let total = await countMatches(whereClause)
+    if (!total && useRussian) {
+      whereClause = buildWhere(false)
+      total = await countMatches(whereClause)
+    }
 
     if (!total || skip >= total) {
       return { items: [], total, page, limit }

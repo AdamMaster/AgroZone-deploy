@@ -1004,6 +1004,54 @@ describe('AdsService', () => {
       prisma.ad.findMany.mockResolvedValue([{ id: 'ad-1', title: 'Трактор', favorites: [] }])
     })
 
+    it('повторяет поиск по опечаткам только при пустой выдаче и сохраняет ограничение категории', async () => {
+      prisma.$queryRaw = jest
+        .fn()
+        .mockResolvedValueOnce([{ count: 0n }])
+        .mockResolvedValueOnce([{ count: 1n }])
+        .mockResolvedValueOnce([{ id: 'ad-1', distance_km: null }])
+      await service.findAll({ search: 'картофль', categoryId: 'cat_1gs2dw7' })
+      const queries = prisma.$queryRaw.mock.calls.map(call => call[0] as { sql: string; values: unknown[] })
+      expect(queries).toHaveLength(3)
+      expect(queries[0].sql).toContain('plainto_tsquery')
+      expect(queries[1].sql).not.toContain('plainto_tsquery')
+      expect(queries[2].sql).toContain('ads.title ~*')
+      for (const query of queries) expect(query.values).toContain('cat_1gs2dw7')
+    })
+
+    it('не меняет поиск при переходе за последнюю страницу', async () => {
+      const result = await service.findAll({ search: 'удобрениями', page: 2 })
+      expect(result.total).toBe(1)
+      expect(result.items).toEqual([])
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(1)
+    })
+
+    it('для поиска с условием продажи проверяет товар в заголовке или категории', async () => {
+      await service.findAll({ search: 'оптом картофель' })
+      for (const call of prisma.$queryRaw.mock.calls) {
+        const query = call[0] as { sql: string; values: unknown[] }
+        expect(query.sql).toContain('c.id = ads.category_id AND c.name ~*')
+        expect(query.sql).not.toContain('lower(ads.description) %')
+        const productPatterns = query.values.filter(value => typeof value === 'string' && value.includes('картофелем'))
+        expect(productPatterns.length).toBeGreaterThanOrEqual(3)
+        expect(query.values.filter(value => value === '%оптом%')).toHaveLength(2)
+      }
+    })
+
+    it('ищет проценты и подчёркивания буквально', async () => {
+      await service.findAll({ search: '20% а_б' })
+      const query = prisma.$queryRaw.mock.calls[0][0] as { values: unknown[] }
+      expect(query.values).toEqual(expect.arrayContaining(['%20\\%%', '%а\\_б%']))
+    })
+
+    it('при поиске сначала учитывает целые слова заголовка и экранирует спецсимволы', async () => {
+      await service.findAll({ search: 'Картофель МТЗ.82' })
+      const query = prisma.$queryRaw.mock.calls[1][0] as { sql: string; values: unknown[] }
+      expect(query.values).toEqual(expect.arrayContaining(['\\yкартофель\\y', '\\yмтз\\.82\\y']))
+      expect(query.sql.indexOf('lower(ads.title) ~')).toBeGreaterThan(query.sql.indexOf('ORDER BY'))
+      expect(query.sql.indexOf('lower(ads.title) ~')).toBeLessThan(query.sql.indexOf('similarity(lower(ads.title)'))
+    })
+
     it('лента по умолчанию сортируется по индексируемой колонке sort_at, при равенстве — по id', async () => {
       await service.findAll({} as never)
 

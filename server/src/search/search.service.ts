@@ -1,5 +1,24 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
+import { escapeSearchPattern, russianMatch, supportsRussianSearch, textMatch } from './search-pattern'
+import { Prisma } from '@/generated/prisma/client'
+
+interface SearchRow {
+  id: string
+  slug: string
+  score: number
+}
+
+interface CategoryRow extends SearchRow {
+  name: string
+  parent_name: string | null
+  full_path: string
+}
+
+interface AdRow extends SearchRow {
+  title: string
+  category_full_path: string | null
+}
 
 @Injectable()
 export class SearchService {
@@ -15,10 +34,11 @@ export class SearchService {
 
       // Для ILIKE спецсимволы запроса (% _ \) экранируем, иначе «20%» или «а_б»
       // превращаются в шаблоны.
-      const qLike = q.replace(/[\\%_]/g, '\\$&')
+      const qLike = escapeSearchPattern(q)
 
-      const [categories, ads] = await Promise.all([
-        this.prisma.$queryRaw<any[]>`
+      const indexed = supportsRussianSearch(q)
+      const findCategories = (match: Prisma.Sql) =>
+        this.prisma.$queryRaw<CategoryRow[]>`
         SELECT
           c.id,
           c.name,
@@ -27,18 +47,19 @@ export class SearchService {
           p.name AS parent_name,
           similarity(c.name, ${q}) *
           CASE
-            WHEN c.name ILIKE ${q + '%'} THEN 1.5
-            WHEN c.name ILIKE ${'%' + q + '%'} THEN 1.0
+            WHEN c.name ILIKE ${qLike + '%'} THEN 1.5
+            WHEN c.name ILIKE ${'%' + qLike + '%'} THEN 1.0
             ELSE 0.8
           END AS score
         FROM categories c
         LEFT JOIN categories p ON p.id = c.parent_id
-        WHERE c.name % ${q}
+        WHERE ${match}
         ORDER BY score DESC
         LIMIT 5
-      `,
+      `
 
-        this.prisma.$queryRaw<any[]>`
+      const findAds = (match: Prisma.Sql) =>
+        this.prisma.$queryRaw<AdRow[]>`
         SELECT * FROM (
           SELECT DISTINCT ON (a.title)
             a.id,
@@ -59,15 +80,22 @@ export class SearchService {
           WHERE
             a.status = 'PUBLISHED'
             AND (a.expires_at IS NULL OR a.expires_at > NOW())
-            -- Подстрока (ILIKE) ловит «сметан» в длинном названии, где триграммное
-            -- сходство всего заголовка с коротким запросом ниже порога %;
-            -- % оставлен для опечаток. Оба условия обслуживает GIN ads_title_trgm.
-            AND (a.title ILIKE ${'%' + qLike + '%'} OR lower(a.title) % ${q})
+            AND ${match}
           ORDER BY a.title, score DESC
         ) AS unique_ads
         ORDER BY score DESC -- ⚡ Вот теперь итоговый результат сортируется строго по качеству совпадения!
         LIMIT 10
       `
+      const search = async <T>(column: Prisma.Sql, find: (match: Prisma.Sql) => Promise<T[]>) => {
+        if (indexed) {
+          const rows = await find(russianMatch(column, q))
+          if (rows.length) return rows
+        }
+        return find(textMatch(column, q, true))
+      }
+      const [categories, ads] = await Promise.all([
+        search(Prisma.sql`c.name`, findCategories),
+        search(Prisma.sql`a.title`, findAds)
       ])
 
       const categoryItems = categories.map(category => ({
