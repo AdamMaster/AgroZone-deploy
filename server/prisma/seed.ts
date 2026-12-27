@@ -143,6 +143,10 @@ async function seedCities() {
 }
 
 async function main() {
+  const args = process.argv.slice(2)
+  if (args.some(arg => arg !== '--categories-only')) {
+    throw new Error('Допустимый параметр: --categories-only')
+  }
   console.log('🔎 Проверка дерева категорий...')
   assertCategoriesValid(CATEGORIES_DATA)
 
@@ -165,7 +169,7 @@ async function main() {
   }
 
   await seedCategoryRedirects(prisma, CATEGORIES_DATA, resolved)
-  await seedCities()
+  if (!args.includes('--categories-only')) await seedCities()
 
   console.log('🎉 Импорт успешно завершён!')
 }
@@ -173,7 +177,7 @@ async function main() {
 main()
   .catch(e => {
     console.error('❌ Ошибка при импорте:', e)
-    process.exit(1)
+    process.exitCode = 1
   })
   .finally(async () => {
     await prisma.$disconnect()

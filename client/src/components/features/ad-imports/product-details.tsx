@@ -18,7 +18,7 @@ import {
 } from '@/components/ui'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 
-import { PRICE_UNITS } from '@/shared/constants/units'
+import { priceUnitLabel } from '@/shared/constants/units'
 
 import { AdFeatureFields, VatField } from '../ads/components/ad-fields'
 import { AdPhoneField } from '../ads/components/ad-phone-field'
@@ -144,13 +144,13 @@ export function ProductDetails({ rows, categories, apply, close }: Props) {
                   >
                     <SelectTrigger className='h-11! px-4 py-1 sm:h-12!'>
                       <SelectValue placeholder='Выберите'>
-                        {(v: string | null) => (v ? PRICE_UNITS[v] : 'Выберите')}
+                        {(v: string | null) => (v ? priceUnitLabel(v, units) : 'Выберите')}
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       {units.map(unit => (
                         <SelectItem key={unit} value={unit} className='rounded-none px-4'>
-                          {PRICE_UNITS[unit]}
+                          {priceUnitLabel(unit, units)}
                         </SelectItem>
                       ))}
                     </SelectContent>

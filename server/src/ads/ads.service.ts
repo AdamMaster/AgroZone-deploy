@@ -1306,7 +1306,7 @@ export class AdsService {
 
     if (
       category &&
-      (category.priceUnits.length || unit === 'PIECE') &&
+      (category.priceUnits.length || ['PIECE', 'PACKAGE'].includes(unit)) &&
       !categoryPriceUnits(categoryId, category.priceUnits).includes(unit)
     ) {
       throw new BadRequestException('Выбранная единица измерения цены недоступна для этой категории')
@@ -2129,7 +2129,7 @@ export class AdsService {
     const priceUnits = categoryPriceUnits(category.id, category.priceUnits)
     const unit = dto.unit ?? priceUnits[0] ?? PriceUnit.ITEM
 
-    if ((priceUnits.length || unit === 'PIECE') && !priceUnits.includes(unit)) {
+    if ((priceUnits.length || ['PIECE', 'PACKAGE'].includes(unit)) && !priceUnits.includes(unit)) {
       throw new BadRequestException('Выбранная единица измерения цены недоступна для этой категории')
     }
 

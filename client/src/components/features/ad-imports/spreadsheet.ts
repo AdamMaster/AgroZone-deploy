@@ -30,7 +30,7 @@ for (const [key, names] of Object.entries({
 })) {
   for (const name of names) headers.set(name, key as Column)
 }
-const units = new Map<string, string>()
+const units = new Map<string, string>([[normalize('За всю партию'), 'ITEM']])
 for (const [key, name] of Object.entries(PRICE_UNITS)) {
   for (const alias of [key, name, PRICE_UNITS_SHORT[key]]) if (alias) units.set(normalize(alias), key)
 }

@@ -21,7 +21,7 @@ import { FormScrollView } from '@/shared/components/form-scroll-view'
 import { Heading } from '@/shared/components/heading'
 import { Input } from '@/shared/components/input'
 import { SelectField } from '@/shared/components/select-field'
-import { PRICE_UNITS, WHOLE_PRICE_UNIT } from '@/shared/constants/price-units'
+import { priceUnitLabel, WHOLE_PRICE_UNIT } from '@/shared/constants/price-units'
 import { isFutureDate } from '@/shared/utils/date'
 
 import { useCreateAd, useSaveDraft, useUpdateAd } from '../hooks/use-ad-form-mutations'
@@ -337,7 +337,7 @@ export function AdForm(props: AdFormProps) {
                     <FormField label='Единица'>
                       <SelectField
                         value={field.value}
-                        options={priceUnits.map(unit => ({ value: unit, label: PRICE_UNITS[unit] ?? unit }))}
+                        options={priceUnits.map(unit => ({ value: unit, label: priceUnitLabel(unit, priceUnits) }))}
                         onChange={field.onChange}
                         accessibilityLabel='Единица цены'
                         placeholder='Единица цены'

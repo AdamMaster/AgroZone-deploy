@@ -28,7 +28,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 
-import { PRICE_UNITS } from '@/shared/constants/units'
+import { priceUnitLabel } from '@/shared/constants/units'
 import { useProfile } from '@/shared/hooks'
 import { findCategoryById, getPathToCategory } from '@/shared/utils'
 
@@ -316,13 +316,13 @@ export const AdForm = ({
                         >
                           <SelectTrigger className='! h-11! px-4 sm:h-12!'>
                             <SelectValue placeholder='Единица цены'>
-                              {(value: string | null) => (value ? (PRICE_UNITS[value] ?? value) : 'Единица цены')}
+                              {(value: string | null) => (value ? (priceUnitLabel(value, priceUnits)) : 'Единица цены')}
                             </SelectValue>
                           </SelectTrigger>
                           <SelectContent alignItemWithTrigger={false} align='start'>
                             {priceUnits.map(unit => (
                               <SelectItem key={unit} value={unit} className='rounded-none px-4'>
-                                {PRICE_UNITS[unit] ?? unit}
+                                {priceUnitLabel(unit, priceUnits)}
                               </SelectItem>
                             ))}
                           </SelectContent>

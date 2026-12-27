@@ -1,6 +1,7 @@
 // ITEM — весь лот, PIECE — одна штука. Старые объявления сохраняют смысл цены.
 export const PRICE_UNITS: Record<string, string> = {
   ITEM: 'За всё',
+  PACKAGE: 'Упаковка',
   PIECE: 'Штука',
   TON: 'Тонну',
   KG: 'Килограмм',
@@ -21,6 +22,7 @@ export const PRICE_UNITS: Record<string, string> = {
 // форма из PRICE_UNITS — там есть место, и однозначность важнее краткости.
 //
 export const PRICE_UNITS_SHORT: Record<string, string> = {
+  PACKAGE: 'упак.',
   PIECE: 'шт.',
   TON: 'т',
   KG: 'кг',
@@ -34,8 +36,13 @@ export const PRICE_UNITS_SHORT: Record<string, string> = {
   HOUR: 'час'
 }
 
+export function priceUnitLabel(unit: string, units: readonly string[]) {
+  return unit === 'ITEM' && units.includes('PIECE') ? 'За всю партию' : PRICE_UNITS[unit] ?? unit
+}
+
 export function priceUnitPhrase(unit?: string | null): string {
   if (!unit || unit === 'ITEM') return ''
+  if (unit === 'PACKAGE') return 'за упаковку'
   if (unit === 'PIECE') return 'за штуку'
   const label = PRICE_UNITS[unit]
   return label ? 'за ' + label.toLowerCase() : ''

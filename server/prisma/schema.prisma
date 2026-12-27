@@ -1742,6 +1742,7 @@ model RuCity {
 enum PriceUnit {
   ITEM
   PIECE
+  PACKAGE
   TON
   KG
   LITER
