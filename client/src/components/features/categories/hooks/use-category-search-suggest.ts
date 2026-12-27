@@ -28,7 +28,7 @@ export function useCategorySearchSuggest(query: string) {
   })
 
   return {
-    suggestions: query.trim().length < 2 ? [] : suggestions,
+    suggestions: query !== debouncedQuery || query.trim().length < 2 ? [] : suggestions,
     isLoading
   }
 }

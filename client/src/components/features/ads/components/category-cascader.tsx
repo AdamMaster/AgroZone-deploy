@@ -117,12 +117,13 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
       hasChildren: cat.hasChildren
     }))
 
+    const verified = semanticSuggestions.some(item => item.verified)
     const localIds = new Set(local.map(item => item.id))
 
     const semantic: CascaderSuggestion[] = semanticSuggestions
       .filter(
         suggestion =>
-          !localIds.has(suggestion.id) && flatCategories.some(cat => cat.id === suggestion.id && !cat.hasChildren)
+          (verified || !localIds.has(suggestion.id)) && flatCategories.some(cat => cat.id === suggestion.id && !cat.hasChildren)
       )
       .map(suggestion => ({
         id: suggestion.id,
@@ -130,6 +131,7 @@ export const CategoryCascader = ({ categories, form, onCategorySelect }: Categor
         hasChildren: false
       }))
 
+    if (verified && semantic.length) return semantic
     return [...local, ...semantic]
   }, [filteredCategories, semanticSuggestions, isMobile, flatCategories])
 

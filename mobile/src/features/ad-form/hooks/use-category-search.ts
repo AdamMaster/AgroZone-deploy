@@ -84,12 +84,13 @@ export function useCategorySearch(roots: readonly Category[], query: string) {
         categoryId: leaf.category.id
       }))
 
+    const verified = term === debouncedTerm && semantic.data?.some(item => item.verified)
     const localIds = new Set(local.map(item => item.categoryId))
     const remote =
-      term.length >= SEMANTIC_MIN_QUERY_LENGTH && semantic.data
+      term === debouncedTerm && term.length >= SEMANTIC_MIN_QUERY_LENGTH && semantic.data
         ? semantic.data
             .filter(
-              suggestion => !localIds.has(suggestion.id) && leaves.some(leaf => leaf.category.id === suggestion.id)
+              suggestion => (verified || !localIds.has(suggestion.id)) && leaves.some(leaf => leaf.category.id === suggestion.id)
             )
             .map(suggestion => ({
               key: suggestion.id,
@@ -99,8 +100,9 @@ export function useCategorySearch(roots: readonly Category[], query: string) {
             }))
         : []
 
+    if (verified && remote.length) return remote
     return [...local, ...remote]
-  }, [leaves, term, semantic.data])
+  }, [leaves, term, debouncedTerm, semantic.data])
 
   return { items, isLoading: term.length >= SEMANTIC_MIN_QUERY_LENGTH && semantic.isFetching }
 }

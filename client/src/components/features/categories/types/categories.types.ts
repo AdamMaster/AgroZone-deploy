@@ -34,6 +34,7 @@ export interface ICategoryFeature {
 // CategoryCascader.handleCategorySelect), так что любой результат отсюда
 // сразу финализирует выбор, без дальнейшего уточнения по колонкам.
 export interface ICategorySearchSuggestion {
+  verified?: boolean
   id: string
   name: string
   slug: string

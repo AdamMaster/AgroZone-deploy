@@ -10,6 +10,7 @@ import { computeTermScore } from './utils/semantic-search.util'
 import {
   buildTrustedCategoryIndex,
   normalizeCategoryTerm,
+  matchCategoryTerm,
   type SearchDictionaryCategory
 } from './category-search-dictionary'
 
@@ -25,6 +26,7 @@ export interface CategorySearchResult {
   // 'туя западная'"), и потом можно показать в UI как подсказку.
   matchedTerm: string
   score: number
+  verified: boolean
 }
 
 // Плоская, уже готовая к сравнению запись термина — то, что реально лежит
@@ -364,8 +366,9 @@ export class CategoriesService implements OnModuleInit {
     const q = normalizeCategoryTerm(query)
 
     if (q.length < 2) return []
-    const exact = this.trustedTerms.get(q)
-    if (exact?.length) {
+    const match = matchCategoryTerm(q, this.trustedTerms)
+    if (match) {
+      const [matchedTerm, exact] = match
       return [...exact]
         .sort(
           (a, b) =>
@@ -379,7 +382,8 @@ export class CategoriesService implements OnModuleInit {
           name: category.name,
           slug: category.slug,
           parentName: category.parent?.name ?? null,
-          matchedTerm: q,
+          matchedTerm,
+          verified: true,
           score: 1
         }))
     }
@@ -408,6 +412,7 @@ export class CategoriesService implements OnModuleInit {
           slug: item.categorySlug,
           parentName: item.parentName,
           matchedTerm: item.term,
+          verified: false,
           score
         })
       }

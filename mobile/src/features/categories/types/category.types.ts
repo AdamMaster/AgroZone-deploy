@@ -48,6 +48,7 @@ export interface CategoryFeature {
 
 // Подсказка категории по тексту — GET /categories/search-suggest.
 export interface CategorySearchSuggestion {
+  verified?: boolean
   id: string
   name: string
   parentName: string | null

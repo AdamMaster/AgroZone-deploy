@@ -1,7 +1,12 @@
 /// <reference types="jest" />
 import { CategoriesService } from './categories.service'
 import { CATEGORIES_DATA, type CategoryInput } from '../../prisma/data/categories'
-import { CATEGORY_SEARCH_TERMS, buildTrustedCategoryIndex, normalizeCategoryTerm } from './category-search-dictionary'
+import {
+  CATEGORY_SEARCH_TERMS,
+  buildTrustedCategoryIndex,
+  matchCategoryTerm,
+  normalizeCategoryTerm
+} from './category-search-dictionary'
 
 const category = (id: string, name: string, aliases: string[] = []) => ({
   id,
@@ -30,6 +35,18 @@ describe('Словарь выбора категории', () => {
   it('нормализует буквы, регистр, разделители и пробелы', () => {
     expect(normalizeCategoryTerm('  МТЗ–82 ')).toBe('мтз 82')
     expect(normalizeCategoryTerm('Сушёные   фрукты')).toBe('сушеные фрукты')
+  })
+
+  it('отделяет назначение товара от названия и исправляет однозначные опечатки', () => {
+    const seeds = category('cat_1rps3f4', 'Семена зерновых и зернобобовых культур')
+    const corn = category('cat_0wtf5fu', 'Кукуруза')
+    const index = buildTrustedCategoryIndex([...categories, seeds, corn])
+    expect(matchCategoryTerm('семена кукурузы', index)?.[1]).toEqual([seeds])
+    expect(matchCategoryTerm('кукуруза', index)?.[1]).toEqual([corn])
+    expect(matchCategoryTerm('продам картофель 5 тонн', index)?.[1]).toEqual([potatoes])
+    expect(matchCategoryTerm('яблаки', index)?.[1]).toEqual([apples])
+    expect(matchCategoryTerm('аренда трактора', index)).toBeUndefined()
+    expect(matchCategoryTerm('яблоки картофель', index)).toBeUndefined()
   })
 
   it('сохраняет обоснованную неоднозначность сорта', () => {
