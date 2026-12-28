@@ -1,5 +1,6 @@
 import { Prisma } from '@/generated/prisma/client'
-import { wordFormPattern } from './word-forms'
+import { formsFor, wordFormPattern } from './word-forms'
+import { synonymsFor, tractorModelPattern } from './synonyms'
 
 export function escapeSearchPattern(value: string) {
   return value.replace(/[\\%_]/g, '\\$&')
@@ -31,6 +32,7 @@ export function supportsRussianSearch(word: string) {
   return (
     /^[а-яё]{3,}$/u.test(word) &&
     !wordFormPattern(word) &&
+    !synonymsFor(word) &&
     !['для', 'при', 'над', 'под', 'без', 'или', 'как', 'что', 'это', 'есть', 'все', 'ещё', 'еще'].includes(word)
   )
 }
@@ -39,9 +41,19 @@ export function russianMatch(column: Prisma.Sql, word: string) {
   return Prisma.sql`to_tsvector('pg_catalog.russian', coalesce(${column}, '')) @@ plainto_tsquery('pg_catalog.russian', ${word})`
 }
 
-export function textMatch(column: Prisma.Sql, word: string, allowTypos = false) {
-  const forms = wordFormPattern(word)
-  if (forms) return Prisma.sql`${column} ~* ${forms}`
+export function textMatch(column: Prisma.Sql, word: string, allowTypos = false, useFormIndex = false) {
+  const model = tractorModelPattern(word)
+  if (model) return Prisma.sql`${column} ~* ${model}`
+  const group = synonymsFor(word)
+  const forms = group?.pattern ?? wordFormPattern(word)
+  if (forms) {
+    const terms = group?.terms ?? formsFor(word)
+    if (useFormIndex && terms.every(term => /^[а-яё]{3,}$/u.test(term))) {
+      const query = terms.join(' | ')
+      return Prisma.sql`(to_tsvector('pg_catalog.russian', coalesce(${column}, '')) @@ to_tsquery('pg_catalog.russian', ${query}) AND ${column} ~* ${forms})`
+    }
+    return Prisma.sql`${column} ~* ${forms}`
+  }
   const pattern = `%${escapeSearchPattern(word)}%`
   if (!allowTypos) return Prisma.sql`${column} ILIKE ${pattern}`
   const typo = singleTypoPattern(word)

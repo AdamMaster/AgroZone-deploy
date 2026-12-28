@@ -7,6 +7,7 @@ const groups = [
   'зерно зерна зерну зерном зерне зёрна зерен зёрен зернам зёрнам зернами зёрнами зернах зёрнах',
   'яблоко яблока яблоку яблоком яблоке яблоки яблок яблокам яблоками яблоках',
   'картофель картофеля картофелю картофелем картофеле',
+  'картошка картошки картошке картошку картошкой картошкою',
   'слива сливы сливе сливу сливой сливам сливами сливах',
   'сливки сливок сливкам сливками сливках',
   'груша груши груше грушу грушей груш грушам грушами грушах',
@@ -41,12 +42,20 @@ const groups = [
 ]
 
 const wordForms = new Map<string, string>()
+const formLists = new Map<string, string[]>()
 for (const group of groups) {
   const forms = group.split(' ')
   const pattern = `\\y(?:${forms.join('|')})\\y`
-  for (const form of forms) wordForms.set(form, pattern)
+  for (const form of forms) {
+    wordForms.set(form, pattern)
+    formLists.set(form, forms)
+  }
 }
 
 export function wordFormPattern(word: string) {
   return wordForms.get(word)
+}
+
+export function formsFor(word: string) {
+  return formLists.get(word) ?? [word]
 }

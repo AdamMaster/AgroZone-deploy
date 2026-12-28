@@ -3,6 +3,7 @@ import { Test, TestingModule } from '@nestjs/testing'
 import { BadRequestException, ConflictException, ForbiddenException, Logger, NotFoundException } from '@nestjs/common'
 
 import { AdsService } from './ads.service'
+import { synonymsFor } from '../search/synonyms'
 import { VatFilter } from './dto/find-ads-query.dto'
 import { PrismaService } from '@/prisma/prisma.service'
 import { FileService } from '../file/file.service'
@@ -1008,15 +1009,23 @@ describe('AdsService', () => {
       prisma.$queryRaw = jest
         .fn()
         .mockResolvedValueOnce([{ count: 0n }])
-        .mockResolvedValueOnce([{ count: 1n }])
-        .mockResolvedValueOnce([{ id: 'ad-1', distance_km: null }])
+        .mockResolvedValueOnce([{ id: 'ad-1', distance_km: null, total: 1n }])
       await service.findAll({ search: 'картофль', categoryId: 'cat_1gs2dw7' })
       const queries = prisma.$queryRaw.mock.calls.map(call => call[0] as { sql: string; values: unknown[] })
-      expect(queries).toHaveLength(3)
+      expect(queries).toHaveLength(2)
       expect(queries[0].sql).toContain('plainto_tsquery')
       expect(queries[1].sql).not.toContain('plainto_tsquery')
-      expect(queries[2].sql).toContain('ads.title ~*')
+      expect(queries[1].sql).toContain('ads.title ~*')
+      expect(queries[1].sql).toContain('COUNT(*) OVER() AS total')
       for (const query of queries) expect(query.values).toContain('cat_1gs2dw7')
+    })
+
+    it('сохраняет количество при пустой странице резервного поиска', async () => {
+      prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ count: 0n }]).mockResolvedValueOnce([{ count: 3n }])
+      const result = await service.findAll({ search: 'картофль', page: 2 })
+      expect(result.total).toBe(3)
+      expect(result.items).toEqual([])
+      expect(prisma.$queryRaw).toHaveBeenCalledTimes(2)
     })
 
     it('не меняет поиск при переходе за последнюю страницу', async () => {
@@ -1027,12 +1036,13 @@ describe('AdsService', () => {
     })
 
     it('для поиска с условием продажи проверяет товар в заголовке или категории', async () => {
+      prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ id: 'ad-1', distance_km: null, total: 1n }])
       await service.findAll({ search: 'оптом картофель' })
       for (const call of prisma.$queryRaw.mock.calls) {
         const query = call[0] as { sql: string; values: unknown[] }
         expect(query.sql).toContain('c.id = ads.category_id AND c.name ~*')
         expect(query.sql).not.toContain('lower(ads.description) %')
-        const productPatterns = query.values.filter(value => typeof value === 'string' && value.includes('картофелем'))
+        const productPatterns = query.values.filter(value => value === synonymsFor('картофель')?.pattern)
         expect(productPatterns.length).toBeGreaterThanOrEqual(3)
         expect(query.values.filter(value => value === '%оптом%')).toHaveLength(2)
       }
@@ -1045,8 +1055,9 @@ describe('AdsService', () => {
     })
 
     it('при поиске сначала учитывает целые слова заголовка и экранирует спецсимволы', async () => {
+      prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ id: 'ad-1', distance_km: null, total: 1n }])
       await service.findAll({ search: 'Картофель МТЗ.82' })
-      const query = prisma.$queryRaw.mock.calls[1][0] as { sql: string; values: unknown[] }
+      const query = prisma.$queryRaw.mock.calls[0][0] as { sql: string; values: unknown[] }
       expect(query.values).toEqual(expect.arrayContaining(['\\yкартофель\\y', '\\yмтз\\.82\\y']))
       expect(query.sql.indexOf('lower(ads.title) ~')).toBeGreaterThan(query.sql.indexOf('ORDER BY'))
       expect(query.sql.indexOf('lower(ads.title) ~')).toBeLessThan(query.sql.indexOf('similarity(lower(ads.title)'))

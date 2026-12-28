@@ -91,7 +91,9 @@ export class CategoriesService implements OnModuleInit {
   // dev-сервер, чтобы onModuleInit перечитал таблицу заново. Это тот же
   // компромисс, что и с прогревом модели в EmbeddingsService.onModuleInit.
   private termCache: CachedCategoryTerm[] = []
+  private readonly semanticResults = new Map<string, Promise<CategorySearchResult[]>>()
   private trustedTerms = new Map<string, SearchDictionaryCategory[]>()
+  private sectionTerms = new Set<string>()
 
   // Дерево категорий запрашивается на каждой странице сайта (общий layout,
   // без кэша на стороне Next.js) и дополнительно на каталоге, правке и
@@ -138,8 +140,16 @@ export class CategoriesService implements OnModuleInit {
     const selectable = { status: CategoryStatus.ACTIVE, isSelectable: true, children: { none: {} } } as const
     const [categories, terms] = await Promise.all([
       this.prisma.category.findMany({
-        where: selectable,
-        select: { id: true, name: true, slug: true, aliases: true, parent: { select: { name: true } } }
+        where: { status: CategoryStatus.ACTIVE },
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          aliases: true,
+          isSelectable: true,
+          _count: { select: { children: true } },
+          parent: { select: { name: true } }
+        }
       }),
       this.prisma.categoryTerm.findMany({
         // Только листовые категории — см. searchBySemantic ниже, почему.
@@ -158,7 +168,12 @@ export class CategoriesService implements OnModuleInit {
         }
       })
     ])
-    const trusted = buildTrustedCategoryIndex(categories)
+    const leaves = categories.filter(category => category.isSelectable && !category._count.children)
+    const sections = categories.filter(category => category._count.children > 0)
+    const sectionTerms = new Set(
+      sections.flatMap(category => [category.name, ...category.aliases].map(normalizeCategoryTerm))
+    )
+    const trusted = buildTrustedCategoryIndex(leaves)
     const termOwners = new Map<string, Set<string>>()
     const filtered = terms.filter(item => {
       const key = normalizeCategoryTerm(item.term)
@@ -170,7 +185,9 @@ export class CategoriesService implements OnModuleInit {
       termOwners.set(key, ids)
       return true
     })
+    this.semanticResults.clear()
     this.trustedTerms = trusted
+    this.sectionTerms = sectionTerms
     this.termCache = filtered.map(item => ({
       term: item.term,
       embedding: item.embedding,
@@ -327,6 +344,13 @@ export class CategoriesService implements OnModuleInit {
     return [...categoryPath, slug].join('/')
   }
 
+  trustedCategoryIds(query: string) {
+    const term = normalizeCategoryTerm(query)
+    if (this.sectionTerms.has(term)) return []
+    const match = matchCategoryTerm(term, this.trustedTerms)
+    return match?.[1].map(category => category.id) ?? []
+  }
+
   /**
    * Семантический поиск категории по свободному тексту (например "Туи" →
    * "Саженцы") — в отличие от обычного текстового поиска, находит категорию
@@ -388,6 +412,21 @@ export class CategoriesService implements OnModuleInit {
         }))
     }
 
+    if (this.sectionTerms.has(q)) return []
+    const cache = this.semanticResults
+    let pending = cache.get(q)
+    if (!pending) {
+      pending = this.rankSemanticTerms(q)
+      cache.set(q, pending)
+      if (cache.size > 256) cache.delete(cache.keys().next().value!)
+      void pending.catch(() => {
+        if (cache.get(q) === pending) cache.delete(q)
+      })
+    }
+    return (await pending).slice(0, limit)
+  }
+
+  private async rankSemanticTerms(q: string) {
     const queryVector = await this.embeddingsService.getQueryEmbedding(q)
 
     const bestByCategory = new Map<string, CategorySearchResult>()
@@ -402,7 +441,16 @@ export class CategoriesService implements OnModuleInit {
       // орфографические совпадения, не перекрывая настоящий семантический
       // сигнал на длинных запросах, где лексическая близость естественным
       // образом мала.
-      const score = computeTermScore(queryVector, item.embedding, q, item.term, this.lexicalBoostWeight) - item.penalty
+      const score = computeTermScore(
+        queryVector,
+        item.embedding,
+        q,
+        item.term,
+        this.lexicalBoostWeight,
+        this.minScore,
+        item.penalty
+      )
+      if (score < this.minScore) continue
       const current = bestByCategory.get(item.categoryId)
 
       if (!current || score > current.score) {
@@ -432,9 +480,6 @@ export class CategoriesService implements OnModuleInit {
     // При смене модели старые значения не переносятся автоматически —
     // сначала прогнать scripts/test-search-quality.ts на контрольных
     // запросах и по его выводу подобрать новые.
-    return [...bestByCategory.values()]
-      .filter(result => result.score >= this.minScore)
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit)
+    return [...bestByCategory.values()].sort((a, b) => b.score - a.score)
   }
 }

@@ -13,7 +13,9 @@ const category = (id: string, name: string, aliases: string[] = []) => ({
   name,
   slug: id,
   aliases,
-  parent: null
+  parent: null,
+  isSelectable: true,
+  _count: { children: 0 }
 })
 
 describe('Словарь выбора категории', () => {
@@ -107,6 +109,48 @@ describe('Словарь выбора категории', () => {
     }
     expect(embeddings.getQueryEmbedding).not.toHaveBeenCalled()
     await expect(service.searchBySemantic('гала')).resolves.toHaveLength(2)
+  })
+
+  it('оставляет общий алиас раздела для уточнения в дереве категорий', async () => {
+    const parent = {
+      ...category('animals', 'С/х животные', ['Сельхозживотные']),
+      isSelectable: false,
+      _count: { children: 1 }
+    }
+    const prisma = {
+      category: { findMany: jest.fn().mockResolvedValue([...categories, parent]) },
+      categoryTerm: { findMany: jest.fn().mockResolvedValue([]) }
+    }
+    const embeddings = { getQueryEmbedding: jest.fn() }
+    const service = new CategoriesService(prisma as never, embeddings as never, { get: () => undefined } as never)
+    await service.reloadTermCache()
+    expect(await service.searchBySemantic('сельхозживотные')).toEqual([])
+    expect(embeddings.getQueryEmbedding).not.toHaveBeenCalled()
+  })
+
+  it('объединяет параллельные запросы и сбрасывает результаты после обновления словаря', async () => {
+    const prisma = {
+      category: { findMany: jest.fn().mockResolvedValue(categories) },
+      categoryTerm: {
+        findMany: jest.fn().mockResolvedValue([
+          { term: 'фруктовый сад', embedding: [1], category: apples },
+          { term: 'поле', embedding: [0.9], category: potatoes }
+        ])
+      }
+    }
+    const embeddings = { getQueryEmbedding: jest.fn().mockResolvedValue([1]) }
+    const service = new CategoriesService(prisma as never, embeddings as never, { get: () => undefined } as never)
+    await service.reloadTermCache()
+    const [first, second] = await Promise.all([
+      service.searchBySemantic('фрукты', 1),
+      service.searchBySemantic('ФРУКТЫ', 2)
+    ])
+    expect(first).toHaveLength(1)
+    expect(second).toHaveLength(2)
+    expect(embeddings.getQueryEmbedding).toHaveBeenCalledTimes(1)
+    await service.reloadTermCache()
+    await service.searchBySemantic('фрукты')
+    expect(embeddings.getQueryEmbedding).toHaveBeenCalledTimes(2)
   })
 
   it('отбрасывает конфликтующий с проверенным словарём сгенерированный термин', async () => {

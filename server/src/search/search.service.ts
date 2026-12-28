@@ -1,6 +1,8 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
 import { escapeSearchPattern, russianMatch, supportsRussianSearch, textMatch } from './search-pattern'
+import { CategoriesService } from '@/categories/categories.service'
+import { buildSearchConditions, normalizeSearchWords, useRussianForProduct } from './ads-search'
 import { Prisma } from '@/generated/prisma/client'
 
 interface SearchRow {
@@ -22,11 +24,14 @@ interface AdRow extends SearchRow {
 
 @Injectable()
 export class SearchService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly categories: CategoriesService
+  ) {}
 
   async getSearchSuggestions(qRaw: string) {
     try {
-      const q = this.normalize(qRaw)
+      const { normalizedQuery: q, words } = normalizeSearchWords(qRaw)
 
       if (!q || q.length < 2) {
         return []
@@ -37,6 +42,10 @@ export class SearchService {
       const qLike = escapeSearchPattern(q)
 
       const indexed = supportsRussianSearch(q)
+      const categoryIds = this.categories.trustedCategoryIds(q)
+      const exactCategory = Prisma.sql`(c.id = ANY(${categoryIds}::text[]) OR EXISTS (
+        SELECT 1 FROM unnest(c.aliases) alias WHERE lower(alias) = ${q}
+      ))`
       const findCategories = (match: Prisma.Sql) =>
         this.prisma.$queryRaw<CategoryRow[]>`
         SELECT
@@ -45,15 +54,15 @@ export class SearchService {
           c.slug,
           c.full_path,
           p.name AS parent_name,
-          similarity(c.name, ${q}) *
+          CASE WHEN ${exactCategory} THEN 1.6 ELSE similarity(c.name, ${q}) *
           CASE
             WHEN c.name ILIKE ${qLike + '%'} THEN 1.5
             WHEN c.name ILIKE ${'%' + qLike + '%'} THEN 1.0
             ELSE 0.8
-          END AS score
+          END END AS score
         FROM categories c
         LEFT JOIN categories p ON p.id = c.parent_id
-        WHERE ${match}
+        WHERE c.status = 'ACTIVE' AND (${exactCategory} OR ${match})
         ORDER BY score DESC
         LIMIT 5
       `
@@ -61,27 +70,27 @@ export class SearchService {
       const findAds = (match: Prisma.Sql) =>
         this.prisma.$queryRaw<AdRow[]>`
         SELECT * FROM (
-          SELECT DISTINCT ON (a.title)
-            a.id,
-            a.title,
-            a.slug,
+          SELECT DISTINCT ON (ads.title)
+            ads.id,
+            ads.title,
+            ads.slug,
             c.full_path AS category_full_path,
             GREATEST(
-              similarity(lower(a.title), ${q}),
-              word_similarity(${q}, lower(a.title))
+              similarity(lower(ads.title), ${q}),
+              word_similarity(${q}, lower(ads.title))
             ) *
             CASE
-              WHEN a.title ILIKE ${qLike + '%'} THEN 1.5
-              WHEN a.title ILIKE ${'%' + qLike + '%'} THEN 1.0
+              WHEN ads.title ILIKE ${qLike + '%'} THEN 1.5
+              WHEN ads.title ILIKE ${'%' + qLike + '%'} THEN 1.0
               ELSE 0.7
             END AS score
-          FROM ads a
-          LEFT JOIN categories c ON a.category_id = c.id
+          FROM ads
+          LEFT JOIN categories c ON ads.category_id = c.id
           WHERE
-            a.status = 'PUBLISHED'
-            AND (a.expires_at IS NULL OR a.expires_at > NOW())
+            ads.status = 'PUBLISHED'
+            AND (ads.expires_at IS NULL OR ads.expires_at > NOW())
             AND ${match}
-          ORDER BY a.title, score DESC
+          ORDER BY ads.title, score DESC
         ) AS unique_ads
         ORDER BY score DESC -- ⚡ Вот теперь итоговый результат сортируется строго по качеству совпадения!
         LIMIT 10
@@ -93,9 +102,16 @@ export class SearchService {
         }
         return find(textMatch(column, q, true))
       }
+      const suggestAds = async () => {
+        if (words.length <= 1) return search(Prisma.sql`ads.title`, findAds)
+        const useRussian = words.some(useRussianForProduct)
+        const match = (indexed: boolean) => Prisma.join(buildSearchConditions(words, indexed, true), ' AND ')
+        const rows = await findAds(match(useRussian))
+        return rows.length || !useRussian ? rows : findAds(match(false))
+      }
       const [categories, ads] = await Promise.all([
-        search(Prisma.sql`c.name`, findCategories),
-        search(Prisma.sql`a.title`, findAds)
+        categoryIds.length ? findCategories(Prisma.sql`FALSE`) : search(Prisma.sql`c.name`, findCategories),
+        suggestAds()
       ])
 
       const categoryItems = categories.map(category => ({
@@ -124,9 +140,5 @@ export class SearchService {
       console.error('SEARCH ERROR:', e)
       throw e
     }
-  }
-
-  private normalize(value: string) {
-    return value.trim().toLowerCase().replace(/\s+/g, ' ')
   }
 }

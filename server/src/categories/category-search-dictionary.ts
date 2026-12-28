@@ -1,3 +1,4 @@
+import { categorySynonyms, isTractorModel } from '../search/synonyms'
 import { levenshtein } from './utils/semantic-search.util'
 
 // Проверенные поисковые фразы для конечных категорий. Ключи — стабильные ID
@@ -147,7 +148,12 @@ export function uniqueCategoryTerms(values: readonly string[]) {
 }
 
 export function trustedCategoryTerms(category: { id: string; name: string; aliases: string[] }) {
-  return uniqueCategoryTerms([category.name, ...category.aliases, ...(CATEGORY_SEARCH_TERMS[category.id] ?? [])])
+  return uniqueCategoryTerms([
+    category.name,
+    ...category.aliases,
+    ...categorySynonyms(category.id),
+    ...(CATEGORY_SEARCH_TERMS[category.id] ?? [])
+  ])
 }
 
 export interface SearchDictionaryCategory {
@@ -238,6 +244,7 @@ export function matchCategoryTerm(query: string, index: Map<string, SearchDictio
   if (words.length > 12) return undefined
   const direct = index.get(phrase)
   if (direct) return [phrase, direct] as const
+  if (isTractorModel(phrase) && index.has('мтз')) return ['мтз', index.get('мтз')!] as const
   const qualified = qualifiedTerm(words)
   if (qualified) {
     const owners = index.get(qualified)

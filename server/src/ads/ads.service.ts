@@ -1,5 +1,6 @@
+import { buildSearchConditions, normalizeSearchWords, useRussianForProduct } from '@/search/ads-search'
 import { canSelectCategory } from '@/categories/category-selection'
-import { escapeSearchPattern, russianMatch, supportsRussianSearch, textMatch } from '@/search/search-pattern'
+import { escapeSearchPattern } from '@/search/search-pattern'
 import { recordMeasurementUnits } from '@/categories/measurement-units'
 import { normalizeFeatureKeys } from '@/categories/feature-keys'
 import { categoryPriceUnits } from '@/categories/price-units'
@@ -128,51 +129,6 @@ function buildRegionMatchPattern(name: string): string {
 function wholeWordPattern(value: string): string {
   const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return `\\y${escaped}\\y`
-}
-
-// Разбивает поисковый запрос на отдельные слова для AND-поиска "каждое
-// слово где-то в title/description" (порядок слов не важен — "мтз
-// трактор" находит и "Трактор МТЗ-82", см. AdsService.findAll). lower()
-// тут осознанно: ILIKE в Postgres сам регистронезависим, а вот
-// similarity()/% (pg_trgm), которые используются ниже для опечаток и
-// релевантности, регистрозависимы — поэтому normalizedQuery и каждое
-// слово уже в нижнем регистре, и колонки в SQL тоже оборачиваются в
-// lower(). Длинные запросы режем до 8 слов — защита от патологически
-// длинной строки поиска, раздувающей WHERE в десятки AND-условий.
-function normalizeSearchWords(raw: string): { normalizedQuery: string; words: string[] } {
-  const normalizedQuery = raw.trim().toLowerCase().replace(/\s+/g, ' ')
-  const words = [...new Set(normalizedQuery.split(' ').filter(Boolean))].slice(0, 8)
-
-  return { normalizedQuery, words }
-}
-
-const saleModifiers = new Set(['оптом', 'опт', 'врозницу', 'розница', 'розницу', 'доставка', 'доставкой'])
-
-function useRussianForProduct(word: string) {
-  return !saleModifiers.has(word) && supportsRussianSearch(word)
-}
-
-function buildSearchConditions(words: string[], useRussian: boolean) {
-  const products = words.filter(word => !saleModifiers.has(word) && word !== 'в' && word !== 'с')
-  const hasModifier = words.some(word => saleModifiers.has(word)) && products.length > 0
-  const anchors: Prisma.Sql[] = []
-  const conditions = words.map(word => {
-    const indexed = useRussian && useRussianForProduct(word)
-    const title = indexed ? russianMatch(Prisma.sql`ads.title`, word) : textMatch(Prisma.sql`ads.title`, word, true)
-    const description = indexed
-      ? russianMatch(Prisma.sql`ads.description`, word)
-      : textMatch(Prisma.sql`ads.description`, word)
-    if (hasModifier && products.includes(word)) {
-      anchors.push(Prisma.sql`(${title} OR EXISTS (
-        SELECT 1 FROM categories c WHERE c.id = ads.category_id AND ${indexed ? russianMatch(Prisma.sql`c.name`, word) : textMatch(Prisma.sql`c.name`, word)}
-      ))`)
-    }
-    return Prisma.sql`(${title} OR ${description})`
-  })
-  // Условия продажи не должны превращать упоминание товара в общем
-  // перечне ассортимента в совпадение с самим объявлением.
-  if (anchors.length) conditions.push(Prisma.sql`(${Prisma.join(anchors, ' OR ')})`)
-  return conditions
 }
 
 @Injectable()
@@ -482,7 +438,7 @@ export class AdsService {
 
     let whereClause = buildWhere(useRussian)
 
-    // Считаем total отдельным запросом, а не через COUNT(*) OVER() в одном
+    // Для страниц со смещением считаем total отдельным запросом, а не через COUNT(*) OVER() в одном
     // запросе с LIMIT/OFFSET: если запрошена страница за пределами
     // доступных данных, оконная функция просто не вернёт ни одной строки,
     // и total пришлось бы считать нулём даже когда объявления есть.
@@ -494,24 +450,36 @@ export class AdsService {
       return Number(rows[0]?.count ?? 0)
     }
 
-    let total = await countMatches(whereClause)
+    const fetchPage = (where: Prisma.Sql, includeTotal: boolean) =>
+      this.prisma.$queryRaw<{ id: string; distance_km: number | null; total?: bigint }[]>(Prisma.sql`
+        ${categoryTreeCte}
+        SELECT ads.id, ${hasOrigin ? distanceExpr : Prisma.sql`NULL`} AS distance_km
+          ${includeTotal ? Prisma.sql`, COUNT(*) OVER() AS total` : Prisma.empty}
+        FROM ads WHERE ${where}
+        ORDER BY ${orderBy}
+        LIMIT ${limit} OFFSET ${skip}
+      `)
+
+    const combinedPage = words.length > 0 && !useRussian && skip === 0
+    let idRows = combinedPage ? await fetchPage(whereClause, true) : undefined
+    let total = idRows ? Number(idRows[0]?.total ?? 0) : await countMatches(whereClause)
     if (!total && useRussian) {
       whereClause = buildWhere(false)
-      total = await countMatches(whereClause)
+      // На первой странице пустой результат однозначно означает ноль.
+      // Для поздних страниц нужен отдельный подсчёт даже при пустой выдаче.
+      if (skip === 0) {
+        idRows = await fetchPage(whereClause, true)
+        total = Number(idRows[0]?.total ?? 0)
+      } else {
+        total = await countMatches(whereClause)
+      }
     }
 
     if (!total || skip >= total) {
       return { items: [], total, page, limit }
     }
 
-    const idRows = await this.prisma.$queryRaw<{ id: string; distance_km: number | null }[]>(Prisma.sql`
-      ${categoryTreeCte}
-      SELECT ads.id${hasOrigin ? Prisma.sql`, ${distanceExpr} AS distance_km` : Prisma.sql`, NULL AS distance_km`}
-      FROM ads WHERE ${whereClause}
-      ORDER BY ${orderBy}
-      LIMIT ${limit} OFFSET ${skip}
-    `)
-
+    idRows ??= await fetchPage(whereClause, false)
     const ids = idRows.map(row => row.id)
 
     // Расстояние считается в том же запросе, что и ORDER BY/LIMIT — здесь
