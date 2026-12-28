@@ -4,6 +4,11 @@ import { legacyKeysFor } from './feature-keys'
 import { categoryProfiles, newFields, type CatalogProfile } from './catalog-profiles'
 
 const gramsForMinimumOrder = new Set([
+  'cat_food_additives',
+  'cat_food_cultures',
+  'cat_food_flavors',
+  'cat_food_enzymes',
+  'cat_food_proteins',
   'cat_09vzt23', // Икра рыбы
   'cat_14gaaqi', // Пряности, специи, приправы
   'cat_02ejdeq', // Чай, кофе, какао-напитки

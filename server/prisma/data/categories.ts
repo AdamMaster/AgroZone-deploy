@@ -1756,12 +1756,74 @@ const SERVICE_WASTE_FEATURES = [
   { name: 'service_area', label: 'Зона обслуживания', type: 'TEXT', filterable: false }
 ] satisfies CategoryFeatureSeed[]
 
+const FOOD_INGREDIENTS = [
+  { name: 'manufacturer', label: 'Производитель', type: 'TEXT' },
+  {
+    name: 'form',
+    label: 'Форма выпуска',
+    type: 'SELECT',
+    options: ['Порошок', 'Гранулы', 'Жидкость', 'Паста', 'Гель']
+  },
+  {
+    name: FEATURE_KEYS.packaging,
+    label: 'Упаковка',
+    type: 'MULTI_SELECT',
+    options: ['Пакет', 'Мешок', 'Коробка', 'Банка', 'Бутылка', 'Канистра', 'Ведро', 'Бочка']
+  },
+  { name: 'package_size', label: 'Масса или объём упаковки', type: 'NUMBER', units: ['кг', 'г', 'л', 'мл'] }
+] satisfies CategoryFeatureSeed[]
+
+const FOOD_LIQUID = [
+  {
+    name: FEATURE_KEYS.packaging,
+    label: 'Упаковка',
+    type: 'MULTI_SELECT',
+    options: ['Бутылка', 'Канистра', 'Бочка', 'Еврокуб (IBC)', 'Наливом']
+  },
+  { name: 'package_volume', label: 'Объём упаковки', type: 'NUMBER', units: ['л', 'мл'] }
+] satisfies CategoryFeatureSeed[]
+
+const PLANTING_STOCK = [
+  { name: 'variety', label: 'Сорт', type: 'TEXT' },
+  { name: 'caliber', label: 'Калибр/размер', type: 'NUMBER', units: ['мм'] },
+  {
+    name: FEATURE_KEYS.packaging,
+    label: 'Упаковка',
+    type: 'MULTI_SELECT',
+    options: ['Сетка', 'Мешок', 'Ящик', 'Коробка', 'Биг-бэг', 'Насыпью']
+  },
+  { name: 'package_weight', label: 'Масса упаковки', type: 'NUMBER', units: ['кг', 'г', 'т'] }
+] satisfies CategoryFeatureSeed[]
+
 const CATEGORY_TREE = [
   {
     name: 'Агрохимия',
     id: 'cat_0jo0tv4',
     iconId: 'FlaskConical',
     children: [
+      {
+        name: 'Торф и субстраты для выращивания',
+        id: 'cat_growing_media',
+        priceUnits: ['M3', 'KG', 'ITEM'],
+        categoryFeatures: [
+          {
+            name: 'soil_type',
+            label: 'Вид субстрата',
+            type: 'SELECT',
+            options: [
+              'Торф верховой',
+              'Торф низинный',
+              'Кокосовый субстрат',
+              'Перлит',
+              'Вермикулит',
+              'Минеральная вата',
+              'Другое'
+            ]
+          },
+          ...AGRO_SOIL_FEATURES.filter(feature => feature.name !== 'soil_type')
+        ],
+        aliases: ['Торф', 'Кокосовый субстрат', 'Перлит', 'Вермикулит', 'Минеральная вата для гидропоники']
+      },
       {
         name: 'Биопрепараты',
         id: 'cat_0hcxiwr',
@@ -3047,6 +3109,94 @@ const CATEGORY_TREE = [
     id: 'cat_0o7ofkm',
     iconId: 'Factory',
     children: [
+      {
+        name: 'Пищевые ингредиенты и добавки',
+        id: 'cat_food_ingredients',
+        children: [
+          {
+            name: 'Пищевые добавки',
+            id: 'cat_food_additives',
+            priceUnits: ['KG', 'LITER', 'TON', 'ITEM'],
+            categoryFeatures: [
+              ...FOOD_INGREDIENTS,
+              {
+                name: 'additive_purpose',
+                label: 'Назначение',
+                type: 'MULTI_SELECT',
+                options: [
+                  'Загуститель',
+                  'Стабилизатор',
+                  'Эмульгатор',
+                  'Консервант',
+                  'Подсластитель',
+                  'Регулятор кислотности',
+                  'Антиокислитель',
+                  'Разрыхлитель',
+                  'Усилитель вкуса',
+                  'Другое'
+                ]
+              }
+            ],
+            aliases: [
+              'Пектин',
+              'Агар-агар',
+              'Пищевые стабилизаторы',
+              'Пищевые эмульгаторы',
+              'Пищевые консерванты',
+              'Подсластители'
+            ]
+          },
+          {
+            name: 'Ароматизаторы и пищевые красители',
+            id: 'cat_food_flavors',
+            priceUnits: ['KG', 'LITER', 'TON', 'ITEM'],
+            categoryFeatures: FOOD_INGREDIENTS,
+            aliases: ['Пищевые ароматизаторы', 'Пищевые красители', 'Краситель пищевой']
+          },
+          {
+            name: 'Закваски, культуры и пищевые дрожжи',
+            id: 'cat_food_cultures',
+            priceUnits: ['KG', 'LITER', 'TON', 'ITEM'],
+            categoryFeatures: FOOD_INGREDIENTS,
+            aliases: ['Закваски', 'Молочные закваски', 'Пищевые дрожжи', 'Хлебопекарные дрожжи']
+          },
+          {
+            name: 'Ферменты и технологические вспомогательные средства',
+            id: 'cat_food_enzymes',
+            priceUnits: ['KG', 'LITER', 'TON', 'ITEM'],
+            categoryFeatures: FOOD_INGREDIENTS,
+            aliases: ['Пищевые ферменты', 'Сычужный фермент', 'Осветлители для напитков']
+          },
+          {
+            name: 'Пищевые белки, желатин и клетчатка',
+            id: 'cat_food_proteins',
+            priceUnits: ['KG', 'TON', 'ITEM'],
+            categoryFeatures: FOOD_INGREDIENTS,
+            aliases: ['Желатин', 'Пищевой желатин', 'Пшеничная клейковина', 'Пищевые волокна', 'Пищевая клетчатка']
+          }
+        ]
+      },
+      {
+        name: 'Растительные масла',
+        id: 'cat_plant_oils',
+        priceUnits: ['LITER', 'KG', 'TON', 'ITEM'],
+        categoryFeatures: FOOD_LIQUID,
+        aliases: ['Подсолнечное масло', 'Оливковое масло', 'Рапсовое масло', 'Льняное масло']
+      },
+      {
+        name: 'Пищевая соль',
+        id: 'cat_food_salt',
+        priceUnits: ['KG', 'TON', 'ITEM'],
+        categoryFeatures: FOOD_GROCERY,
+        aliases: ['Поваренная соль', 'Йодированная соль', 'Соль пищевая']
+      },
+      {
+        name: 'Уксус',
+        id: 'cat_vinegar',
+        priceUnits: ['LITER', 'ITEM'],
+        categoryFeatures: FOOD_LIQUID,
+        aliases: ['Столовый уксус', 'Яблочный уксус']
+      },
       {
         name: 'Замороженные овощи и фрукты',
         id: 'cat_0x8n8vv',
@@ -4635,6 +4785,13 @@ const CATEGORY_TREE = [
         id: 'cat_0zw6ple',
         children: [
           {
+            name: 'Рис-сырец',
+            id: 'cat_paddy_rice',
+            priceUnits: ['TON', 'KG', 'BAG'],
+            categoryFeatures: AGRO_CEREAL_RAW_FEATURES,
+            aliases: ['Необрушенный рис', 'Рис сырец']
+          },
+          {
             name: 'Бобы',
             id: 'cat_0siotdf',
             children: [],
@@ -5039,6 +5196,33 @@ const CATEGORY_TREE = [
     id: 'cat_1vfli2x',
     iconId: 'Leaf',
     children: [
+      {
+        name: 'Клубни, луковицы и зубки для посадки',
+        id: 'cat_planting_stock',
+        children: [
+          {
+            name: 'Семенной картофель',
+            id: 'cat_seed_potato',
+            priceUnits: ['KG', 'TON', 'ITEM'],
+            categoryFeatures: PLANTING_STOCK,
+            aliases: ['Картофель на посадку', 'Посадочный картофель', 'Картофель семенной']
+          },
+          {
+            name: 'Лук-севок',
+            id: 'cat_onion_sets',
+            priceUnits: ['KG', 'TON', 'ITEM'],
+            categoryFeatures: PLANTING_STOCK,
+            aliases: ['Севок', 'Севок лука', 'Лук на посадку']
+          },
+          {
+            name: 'Посадочный чеснок',
+            id: 'cat_seed_garlic',
+            priceUnits: ['KG', 'TON', 'ITEM'],
+            categoryFeatures: PLANTING_STOCK,
+            aliases: ['Чеснок на посадку', 'Чеснок для посадки', 'Бульбочки чеснока', 'Зубки чеснока для посадки']
+          }
+        ]
+      },
       {
         name: 'Семена, посевной материал',
         id: 'cat_1m6upyf',
@@ -5599,6 +5783,28 @@ const CATEGORY_TREE = [
     id: 'cat_0l8ic37',
     iconId: 'Box',
     children: [
+      {
+        name: 'Поддоны и паллеты',
+        id: 'cat_pallets',
+        priceUnits: ['PIECE', 'ITEM'],
+        categoryFeatures: [
+          {
+            name: 'material_type',
+            label: 'Материал',
+            type: 'SELECT',
+            options: ['Дерево', 'Пластик', 'Металл', 'Картон']
+          },
+          { name: 'condition', label: 'Состояние', type: 'SELECT', options: ['Новое', 'Б/у', 'Восстановленное'] },
+          {
+            name: 'dimensions',
+            label: 'Размеры (Д×Ш)',
+            type: 'TEXT',
+            placeholder: 'Например, 1200×800 мм',
+            filterable: false
+          }
+        ],
+        aliases: ['Паллеты', 'Поддоны', 'Европаллеты', 'Европоддоны']
+      },
       {
         name: 'Пластиковые емкости крупногабаритные',
         id: 'cat_1ucc3cw',

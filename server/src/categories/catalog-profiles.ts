@@ -243,6 +243,42 @@ export const newFields: Record<string, Field> = {
 
 const profiles: CatalogProfile[] = [
   {
+    ids: ['cat_food_additives'],
+    supply: { key: 'batch_weight', units: 'кг т л' },
+    main: 'additive_purpose form packaging_type',
+    more: 'package_size manufacturer'
+  },
+  {
+    ids: ['cat_food_flavors', 'cat_food_cultures', 'cat_food_enzymes'],
+    supply: { key: 'batch_weight', units: 'кг т л' },
+    main: 'form packaging_type',
+    more: 'package_size manufacturer'
+  },
+  {
+    ids: ['cat_food_proteins'],
+    supply: { key: 'batch_weight', units: 'кг т' },
+    main: 'form packaging_type',
+    more: 'package_size manufacturer'
+  },
+  {
+    ids: ['cat_plant_oils', 'cat_vinegar'],
+    supply: { key: 'batch_volume', units: 'л м³' },
+    main: 'packaging_type',
+    more: 'package_volume'
+  },
+  {
+    ids: ['cat_seed_potato', 'cat_onion_sets', 'cat_seed_garlic'],
+    supply: { key: 'batch_weight', units: 'кг т' },
+    main: 'variety caliber packaging_type',
+    more: 'package_weight'
+  },
+  {
+    ids: ['cat_pallets'],
+    supply: { key: 'quantity', units: 'шт.' },
+    main: 'material_type condition dimensions',
+    more: ''
+  },
+  {
     ids: [
       'cat_0hcxiwr', // Биопрепараты
       'cat_1dmwsqf', // Микроудобрения
@@ -255,6 +291,7 @@ const profiles: CatalogProfile[] = [
   },
   {
     ids: [
+      'cat_growing_media', // Торф и субстраты для выращивания
       'cat_11h0ntu' // Грунты
     ],
     supply: { key: 'batch_weight', units: 'кг т м³' },
@@ -1287,6 +1324,7 @@ const profiles: CatalogProfile[] = [
       'cat_1cxc1va', // Мука расторопши
       'cat_1bbdsio', // Мука ржаная
       'cat_0xfj7be', // Мука рисовая
+      'cat_food_salt', // Пищевая соль
       'cat_09ly9uo', // Сахар
       'cat_0fg18i2', // Солод
       'cat_1c60ue9' // Яичный порошок, меланж
@@ -1645,6 +1683,7 @@ const profiles: CatalogProfile[] = [
   },
   {
     ids: [
+      'cat_paddy_rice', // Рис-сырец
       'cat_1q43jts', // Гречиха
       'cat_0wtf5fu', // Кукуруза
       'cat_0y3g1cm', // Овёс
