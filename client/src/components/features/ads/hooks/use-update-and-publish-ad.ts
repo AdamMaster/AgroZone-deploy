@@ -17,7 +17,7 @@ export function useUpdateAndPublishAd(id: string) {
   const queryClient = useQueryClient()
   const router = useRouter()
 
-  const { mutate: updateAndPublishAd, isPending: isLoadingUpdateAndPublish } = useMutation({
+  const { mutateAsync: updateAndPublishAd, isPending: isLoadingUpdateAndPublish } = useMutation({
     mutationKey: ['update and publish ad', id],
     mutationFn: async (data: FormData) => {
       await adsService.update(id, data)

@@ -87,8 +87,9 @@ export class AdsDraftCleanupWorker {
   private async purgeExpiredDrafts(now: number) {
     const cutoff = new Date(now - AD_DRAFT_RETENTION_DAYS * DAY_MS)
 
+    const expired = { status: AdStatus.DRAFT, updatedAt: { lte: cutoff } }
     const drafts = await this.prisma.ad.findMany({
-      where: { status: AdStatus.DRAFT, updatedAt: { lte: cutoff } },
+      where: expired,
       select: { id: true, images: true }
     })
 
@@ -98,13 +99,13 @@ export class AdsDraftCleanupWorker {
 
     for (const draft of drafts) {
       try {
-        if (draft.images.length > 0) {
-          await Promise.all(draft.images.map(url => this.fileService.deleteFileByUrl(url)))
+        // Повторная проверка в самом DELETE защищает от сохранения и отправки на модерацию.
+        const { count } = await this.prisma.ad.deleteMany({
+          where: { ...expired, id: draft.id, images: { equals: draft.images } }
+        })
+        if (count === 1 && draft.images.length > 0) {
+          await this.fileService.deleteFilesQuietly(draft.images)
         }
-
-        // Сначала фото, потом запись: если удаление из S3 упало, черновик
-        // остаётся и будет подобран следующей ночью (как в архивной чистке).
-        await this.prisma.ad.delete({ where: { id: draft.id } })
       } catch (error) {
         this.logger.error(`Не удалось удалить старый черновик ${draft.id}`, error)
       }

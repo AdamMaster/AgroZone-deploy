@@ -891,6 +891,7 @@ model Ad {
   categoryPath String[] @default([]) @map("category_path")
   seoPath      String   @map("seo_path")
 
+  creationId String? @map("creation_id") @db.Uuid
   userId String @map("user_id")
   user   User?  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -1000,6 +1001,7 @@ model Ad {
   sortAt DateTime @default(now()) @map("sort_at")
 
   @@unique([dealerFeedId, externalId])
+  @@unique([userId, creationId])
   @@index([status])
   @@index([status, expiresAt])
   // Под AdsArchivePurgeWorker: выборка архивных объявлений живых аккаунтов

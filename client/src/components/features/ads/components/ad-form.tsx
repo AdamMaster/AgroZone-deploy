@@ -4,7 +4,7 @@ import { useAdStore } from '@/store'
 import { zodResolver } from '@hookform/resolvers/zod'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
 
 import { useCategoryFeatures } from '@/components/features/categories/hooks/use-category-features'
@@ -59,11 +59,11 @@ interface AdFormProps {
   // потом — нормальный сценарий. Для уже опубликованного/отклонённого
   // объявления не используется — там только обычный сабмит.
   isDraft?: boolean
-  onSubmit: (values: TypeCreateAdSchema) => void
+  onSubmit: (values: TypeCreateAdSchema) => Promise<unknown>
   // «Сохранить и опубликовать» — только когда сохранение само объявление не
   // публикует (черновик, архив, истёкшее).
-  onSubmitAndPublish?: (values: TypeCreateAdSchema) => void
-  onSaveDraft?: (values: Partial<TypeCreateAdSchema>) => void
+  onSubmitAndPublish?: (values: TypeCreateAdSchema) => Promise<unknown>
+  onSaveDraft?: (values: Partial<TypeCreateAdSchema>) => Promise<unknown>
 }
 
 export const AdForm = ({
@@ -142,11 +142,26 @@ export const AdForm = ({
     categoryFeatures: normalizeFeatureUnits(values.categoryFeatures, features, initialData?.categoryFeatures)
   })
 
-  const canSaveDraft = (!isEdit || isDraft) && !!onSaveDraft
+  const submission = useRef(false)
+  const isBusy = isSubmitting || isSaveDrafting || isPhotosProcessing || form.formState.isSubmitting
+
+  const submitOnce = async (action: () => Promise<unknown>) => {
+    if (submission.current || isBusy) return
+    submission.current = true
+    try {
+      await action()
+    } catch {
+      // Ошибку запроса уже показал обработчик onError соответствующей мутации.
+    } finally {
+      submission.current = false
+    }
+  }
+
+
   // Черновик не проходит полную проверку формы — только название и категорию;
   // trigger показывает ошибку у этих полей, остальные не трогает.
   const handleSaveDraft =
-    onSaveDraft &&
+    (!isEdit || isDraft) && onSaveDraft &&
     (async () => {
       const values = form.getValues()
 
@@ -157,7 +172,7 @@ export const AdForm = ({
 
       form.clearErrors('categoryFeatures')
       if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
-      onSaveDraft(withNormalizedUnits(values))
+      return onSaveDraft(withNormalizedUnits(values))
     })
   const handleSubmitForm = form.handleSubmit(values => {
     if (!validateFeatureBounds(values.categoryFeatures, features, form.setError)) return
@@ -191,12 +206,12 @@ export const AdForm = ({
       <div className='sticky top-0 z-10 -mx-4 mb-4 flex items-center justify-between bg-white px-4 md:hidden dark:bg-neutral-800'>
         <ButtonBack onClick={handleTopBarBack} className='-translate-x-4' />
         {step === 2 &&
-          (canSaveDraft ? (
+          (handleSaveDraft ? (
             <button
               type='button'
               className='text-sm font-medium text-gray-500 disabled:opacity-50'
-              disabled={isSaveDrafting || isPhotosProcessing}
-              onClick={handleSaveDraft}
+              disabled={isBusy}
+              onClick={() => submitOnce(handleSaveDraft)}
             >
               Сохранить и выйти
             </button>
@@ -204,8 +219,8 @@ export const AdForm = ({
             <button
               type='button'
               className='text-sm font-medium text-gray-500 disabled:opacity-50'
-              disabled={isSubmitting || isPhotosProcessing}
-              onClick={handleSubmitForm}
+              disabled={isBusy}
+              onClick={() => submitOnce(handleSubmitForm)}
             >
               {submitButtonText}
             </button>
@@ -459,20 +474,20 @@ export const AdForm = ({
                   variant='secondary'
                   size='lg'
                   type='button'
-                  disabled={isSubmitting || isPhotosProcessing}
-                  onClick={handleSubmitForm}
+                  disabled={isBusy}
+                  onClick={() => submitOnce(handleSubmitForm)}
                 >
                   {submitButtonText}
                 </Button>
               )}
-              {canSaveDraft && (
+              {handleSaveDraft && (
                 <Button
                   className='h-11 px-5 sm:h-12'
                   variant={isEdit ? 'secondary' : 'outline'}
                   size='lg'
                   type='button'
-                  disabled={isSaveDrafting || isPhotosProcessing}
-                  onClick={handleSaveDraft}
+                  disabled={isBusy}
+                  onClick={() => submitOnce(handleSaveDraft)}
                 >
                   {isEdit ? 'Сохранить' : 'Сохранить как черновик'}
                 </Button>
@@ -483,8 +498,8 @@ export const AdForm = ({
                   variant='secondary'
                   size='lg'
                   type='button'
-                  disabled={isSubmitting || isPhotosProcessing}
-                  onClick={handleSubmitAndPublish}
+                  disabled={isBusy}
+                  onClick={() => submitOnce(handleSubmitAndPublish)}
                 >
                   Сохранить и опубликовать
                 </Button>

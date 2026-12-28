@@ -2,6 +2,7 @@
 
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { useAdCreationId } from './use-ad-creation-id'
 import { toast } from 'sonner'
 
 import { toastMessageHandler } from '@/shared/utils'
@@ -20,10 +21,11 @@ export function useSaveDraft(initialDraftId?: string) {
   const queryClient = useQueryClient()
 
   const [draftId, setDraftId] = useState<string | undefined>(initialDraftId)
+  const getCreationId = useAdCreationId()
 
-  const { mutate: saveDraft, isPending: isLoadingSaveDraft } = useMutation({
+  const { mutateAsync: saveDraft, isPending: isLoadingSaveDraft } = useMutation({
     mutationKey: ['save draft ad'],
-    mutationFn: (data: FormData) => adsService.saveDraft(data, draftId) as Promise<IAd>,
+    mutationFn: (data: FormData) => adsService.saveDraft(data, draftId ? { id: draftId } : { creationId: getCreationId() }) as Promise<IAd>,
     onSuccess(response) {
       toast.success('Черновик успешно сохранен!')
 

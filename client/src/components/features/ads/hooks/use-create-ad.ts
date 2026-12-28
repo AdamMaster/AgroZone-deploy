@@ -7,14 +7,16 @@ import { toast } from 'sonner'
 import { METRIKA_GOALS, reachGoal, toastMessageHandler } from '@/shared/utils'
 
 import { adsService } from '../services/ads.service'
+import { useAdCreationId } from './use-ad-creation-id'
 
 export function useCreateAd() {
+  const getCreationId = useAdCreationId()
   const queryClient = useQueryClient()
   const router = useRouter()
 
-  const { mutate: createAd, isPending: isLoadingCreate } = useMutation({
+  const { mutateAsync: createAd, isPending: isLoadingCreate } = useMutation({
     mutationKey: ['create ad'],
-    mutationFn: (data: FormData) => adsService.create(data),
+    mutationFn: (data: FormData) => adsService.create(data, getCreationId()),
     onSuccess() {
       toast.success('Объявление успешно создано!')
       queryClient.invalidateQueries({ queryKey: ['my-ads'] })

@@ -155,8 +155,12 @@ export class AdsService {
     createAdDto: CreateAdDto,
     userId: string,
     files: Express.Multer.File[],
-    status: AdStatus = AdStatus.PENDING
+    status: AdStatus = AdStatus.PENDING,
+    creationId?: string
   ) {
+    const existing = await this.findCreatedAd(userId, creationId)
+    if (existing) return existing
+
     await this.validateFileLimits(userId, files)
 
     const user = await this.userService.findById(userId)
@@ -167,9 +171,27 @@ export class AdsService {
 
     const prepare = this.createAdPreparer(userId, user.phones)
     const data = await prepare(createAdDto)
-    return this.saveWithImages([], undefined, files, images =>
-      this.prisma.ad.create({ data: { ...data, status, images } })
-    )
+    return this.insertAd({ ...data, status, creationId }, files)
+  }
+
+  private findCreatedAd(userId: string, creationId?: string) {
+    if (!creationId) return null
+    return this.prisma.ad.findUnique({ where: { userId_creationId: { userId, creationId } } })
+  }
+
+  private async insertAd(data: Prisma.AdCreateManyInput, files: Express.Multer.File[]) {
+    try {
+      return await this.saveWithImages([], undefined, files, images =>
+        this.prisma.ad.create({ data: { ...data, images } })
+      )
+    } catch (error) {
+      // При гонке saveWithImages уже удалил только фотографии проигравшего запроса.
+      if (data.creationId && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const winner = await this.findCreatedAd(data.userId, data.creationId)
+        if (winner) return winner
+      }
+      throw error
+    }
   }
 
   // Кеши живут только в рамках одного запроса, включая проверку партии.
@@ -1790,7 +1812,11 @@ export class AdsService {
   // (клиент не присылает пустые), а не остаются прежними. Обязательны только
   // название и категория (SaveDraftDto); описание, адрес, телефон и точка
   // могут быть пустыми — их проверяет публикация (см. activate).
-  async saveDraft(userId: string, dto: SaveDraftDto, files: Express.Multer.File[], id?: string) {
+  async saveDraft(userId: string, dto: SaveDraftDto, files: Express.Multer.File[], id?: string, creationId?: string) {
+    if (!id) {
+      const created = await this.findCreatedAd(userId, creationId)
+      if (created) return created
+    }
     await this.validateFileLimits(userId, files)
 
     const existing = id ? await this.getMutableUserAdOrThrow(id, userId) : null
@@ -1847,9 +1873,7 @@ export class AdsService {
 
     // existingImages у нового черновика игнорируем по той же причине, что и в
     // create(): «оставленных» фото у него быть не может.
-    return this.saveWithImages([], undefined, files, images =>
-      this.prisma.ad.create({ data: { ...fields, images, seoPath, slug, userId, status } })
-    )
+    return this.insertAd({ ...fields, seoPath, slug, userId, status, creationId }, files)
   }
 
   // Уже черновик — им и остаётся; остальные статусы — только по переходам

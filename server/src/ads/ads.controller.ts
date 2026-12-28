@@ -89,9 +89,10 @@ export class AdsController {
   async create(
     @Body() createAdDto: CreateAdDto,
     @CurrentUser('id') userId: string,
-    @UploadedFiles() files: Express.Multer.File[]
+    @UploadedFiles() files: Express.Multer.File[],
+    @Query('creationId', new ParseUUIDPipe({ version: '4', optional: true })) creationId?: string
   ) {
-    return this.adsService.create(createAdDto, userId, files) // <-- И передаваться первым аргументом в сервис
+    return this.adsService.create(createAdDto, userId, files, undefined, creationId)
   }
 
   @Get()
@@ -326,9 +327,10 @@ export class AdsController {
     @Body() saveDraftDto: SaveDraftDto,
     @CurrentUser('id') userId: string,
     @UploadedFiles() files: Express.Multer.File[],
-    @Query('id') id?: string
+    @Query('id') id?: string,
+    @Query('creationId', new ParseUUIDPipe({ version: '4', optional: true })) creationId?: string
   ) {
-    return this.adsService.saveDraft(userId, saveDraftDto, files, id)
+    return this.adsService.saveDraft(userId, saveDraftDto, files, id, creationId)
   }
 
   @Patch(':id/draft')

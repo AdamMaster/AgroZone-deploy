@@ -28,7 +28,7 @@ export const AdCreate = ({ categories }: { categories: ICategory[] }) => {
       }
     })
 
-    createAd(formData)
+    return createAd(formData)
   }
 
   // values.images может быть undefined, если черновик сохраняют до шага с
@@ -42,7 +42,7 @@ export const AdCreate = ({ categories }: { categories: ICategory[] }) => {
       appendImageFields(formData, values.images, 'files')
     }
 
-    saveDraft(formData, {
+    return saveDraft(formData, {
       onSuccess: () => {
         router.push('/profile/settings/ads')
       }

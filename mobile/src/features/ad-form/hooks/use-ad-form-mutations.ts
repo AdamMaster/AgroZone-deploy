@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { randomUUID } from 'expo-crypto'
 import { toast } from 'sonner-native'
 
 import { adDetailApi } from '@/features/ads/api/ad-detail.api'
@@ -24,10 +25,11 @@ export function useEditableAd(id: string) {
 }
 
 export function useCreateAd() {
+  const [creationId] = useState(randomUUID)
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: (body: FormData) => adFormApi.create(body),
+    mutationFn: (body: FormData) => adFormApi.create(body, creationId),
     onSuccess: () => {
       toast.success('Объявление успешно создано!')
       void queryClient.invalidateQueries({ queryKey: ADS_QUERY_KEY })
@@ -88,9 +90,10 @@ export function useUpdateAd(id: string) {
 export function useSaveDraft(initialDraftId?: string) {
   const queryClient = useQueryClient()
   const [draftId, setDraftId] = useState(initialDraftId)
+  const [creationId] = useState(randomUUID)
 
   return useMutation({
-    mutationFn: (body: FormData) => adFormApi.saveDraft(body, draftId),
+    mutationFn: (body: FormData) => adFormApi.saveDraft(body, draftId ? { id: draftId } : { creationId }),
     onSuccess: ad => {
       toast.success('Черновик успешно сохранен!')
       if (!draftId) setDraftId(ad.id)

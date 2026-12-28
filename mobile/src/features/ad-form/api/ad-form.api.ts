@@ -8,12 +8,13 @@ export const adFormApi = {
     apiClient.get<EditableAd>(`/ads/my/${encodeURIComponent(id)}`, { signal }),
 
   // Новое объявление уходит на модерацию.
-  create: (body: FormData) => apiClient.post<{ id: string }>('/ads', body, { timeoutMs: uploadTimeoutMs(body) }),
+  create: (body: FormData, creationId: string) =>
+    apiClient.post<{ id: string }>('/ads', body, { params: { creationId }, timeoutMs: uploadTimeoutMs(body) }),
 
   // Черновик: id — обновить уже сохранённый, без него — создать новый.
-  saveDraft: (body: FormData, id?: string) =>
+  saveDraft: (body: FormData, params: { id: string } | { creationId: string }) =>
     apiClient.post<{ id: string }>('/ads/draft', body, {
-      params: id ? { id } : undefined,
+      params,
       timeoutMs: uploadTimeoutMs(body)
     }),
 

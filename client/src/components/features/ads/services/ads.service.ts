@@ -18,8 +18,8 @@ import {
 class AdsService {
   private URL = 'ads'
 
-  async create(data: FormData) {
-    const response = await api.post(this.URL, data)
+  async create(data: FormData, creationId: string) {
+    const response = await api.post(`${this.URL}?creationId=${creationId}`, data)
     return response
   }
 
@@ -46,8 +46,8 @@ class AdsService {
     return response
   }
 
-  async saveDraft(data: FormData, id?: string) {
-    const url = id ? `${this.URL}/draft?id=${id}` : `${this.URL}/draft`
+  async saveDraft(data: FormData, params: { id: string } | { creationId: string }) {
+    const url = `${this.URL}/draft?${new URLSearchParams(params)}`
     const response = await api.post(url, data)
     return response
   }

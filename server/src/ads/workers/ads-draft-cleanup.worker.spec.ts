@@ -3,8 +3,8 @@ import { AdsDraftCleanupWorker } from './ads-draft-cleanup.worker'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 describe('AdsDraftCleanupWorker', () => {
-  let prisma: { ad: { findMany: jest.Mock; delete: jest.Mock } }
-  let fileService: { deleteFileByUrl: jest.Mock }
+  let prisma: { ad: { findMany: jest.Mock; deleteMany: jest.Mock } }
+  let fileService: { deleteFilesQuietly: jest.Mock }
   let notificationsService: { notifyDraftsExpiring: jest.Mock }
   let worker: AdsDraftCleanupWorker
 
@@ -18,8 +18,10 @@ describe('AdsDraftCleanupWorker', () => {
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(NOW)
 
-    prisma = { ad: { findMany: jest.fn().mockResolvedValue([]), delete: jest.fn().mockResolvedValue({}) } }
-    fileService = { deleteFileByUrl: jest.fn().mockResolvedValue(undefined) }
+    prisma = {
+      ad: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 1 }) }
+    }
+    fileService = { deleteFilesQuietly: jest.fn().mockResolvedValue(undefined) }
     notificationsService = { notifyDraftsExpiring: jest.fn().mockResolvedValue({}) }
     worker = new AdsDraftCleanupWorker(prisma as any, fileService as any, notificationsService as any)
   })
@@ -93,29 +95,36 @@ describe('AdsDraftCleanupWorker', () => {
       })
     })
 
-    it('удаляет фото из S3, затем запись', async () => {
-      const order: string[] = []
-      fileService.deleteFileByUrl.mockImplementation(async (url: string) => void order.push(`s3:${url}`))
-      prisma.ad.delete.mockImplementation(async () => void order.push('db'))
-      mockQueries([], [{ id: 'd1', images: ['a.jpg', 'b.jpg'] }])
+    it('удаляет фотографии только после успешного удаления подходящего черновика', async () => {
+      const images = ['a.jpg', 'b.jpg']
+      mockQueries([], [{ id: 'd1', images }])
 
       await worker.cleanupDrafts()
 
-      expect(order).toEqual(['s3:a.jpg', 's3:b.jpg', 'db'])
-      expect(prisma.ad.delete).toHaveBeenCalledWith({ where: { id: 'd1' } })
+      expect(prisma.ad.deleteMany).toHaveBeenCalledWith({
+        where: {
+          id: 'd1',
+          status: 'DRAFT',
+          updatedAt: { lte: new Date(NOW - 30 * DAY_MS) },
+          images: { equals: images }
+        }
+      })
+      expect(fileService.deleteFilesQuietly).toHaveBeenCalledWith(images)
+      expect(prisma.ad.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
+        fileService.deleteFilesQuietly.mock.invocationCallOrder[0]
+      )
     })
 
-    it('черновик без фото удаляется без обращений к S3', async () => {
-      mockQueries([], [{ id: 'd1', images: [] }])
+    it('сохраняет фото, если черновик изменился или ушёл на модерацию после выборки', async () => {
+      mockQueries([], [{ id: 'd1', images: ['a.jpg'] }])
+      prisma.ad.deleteMany.mockResolvedValueOnce({ count: 0 })
 
       await worker.cleanupDrafts()
 
-      expect(fileService.deleteFileByUrl).not.toHaveBeenCalled()
-      expect(prisma.ad.delete).toHaveBeenCalledTimes(1)
+      expect(fileService.deleteFilesQuietly).not.toHaveBeenCalled()
     })
 
-    it('сбой S3 оставляет запись (подберётся ночью позже), остальные черновики удаляются', async () => {
-      fileService.deleteFileByUrl.mockRejectedValueOnce(new Error('S3 down'))
+    it('при ошибке БД сохраняет фото и продолжает очистку остальных черновиков', async () => {
       mockQueries(
         [],
         [
@@ -123,11 +132,20 @@ describe('AdsDraftCleanupWorker', () => {
           { id: 'd2', images: ['b.jpg'] }
         ]
       )
+      prisma.ad.deleteMany.mockRejectedValueOnce(new Error('db down'))
 
       await worker.cleanupDrafts()
 
-      expect(prisma.ad.delete).toHaveBeenCalledTimes(1)
-      expect(prisma.ad.delete).toHaveBeenCalledWith({ where: { id: 'd2' } })
+      expect(fileService.deleteFilesQuietly).toHaveBeenCalledTimes(1)
+      expect(fileService.deleteFilesQuietly).toHaveBeenCalledWith(['b.jpg'])
+    })
+    it('черновик без фото удаляется без обращений к S3', async () => {
+      mockQueries([], [{ id: 'd1', images: [] }])
+
+      await worker.cleanupDrafts()
+
+      expect(fileService.deleteFilesQuietly).not.toHaveBeenCalled()
+      expect(prisma.ad.deleteMany).toHaveBeenCalledTimes(1)
     })
 
     it('сбой предупреждений не мешает удалению', async () => {
@@ -135,7 +153,7 @@ describe('AdsDraftCleanupWorker', () => {
 
       await worker.cleanupDrafts()
 
-      expect(prisma.ad.delete).toHaveBeenCalledWith({ where: { id: 'd1' } })
+      expect(prisma.ad.deleteMany).toHaveBeenCalledTimes(1)
     })
   })
 })

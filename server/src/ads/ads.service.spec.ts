@@ -14,6 +14,7 @@ import { UserService } from '@/user/user.service'
 import { NotificationsService } from '@/notifications/notifications.service'
 import { SiteSettingsService } from '@/site-settings/site-settings.service'
 import { GeocodeService } from './geocode.service'
+import { Prisma } from '@/generated/prisma/client'
 
 // AdsService — большой сервис с семью зависимостями (см. конструктор), но
 // на момент написания этого файла у него не было ни одного теста вообще.
@@ -526,6 +527,33 @@ describe('AdsService', () => {
         categoriesService.getCategoryPath.mockResolvedValue(['tehnika'])
       })
 
+      describe('повтор первого сохранения', () => {
+        const key = '8b963244-eebd-4c8b-9d0a-5f026807a375'
+        const dto = { categoryId: 'cat-1', title: 'Морковь' }
+        const winner = { id: 'ad-1', images: [OLD_A] }
+
+        it('возвращает запись владельца до проверки лимита и загрузки фото', async () => {
+          prisma.ad.findUnique.mockResolvedValueOnce(winner)
+          await expect(service.saveDraft('user-1', dto, [file], undefined, key)).resolves.toEqual(winner)
+          expect(prisma.ad.findUnique).toHaveBeenCalledWith({
+            where: { userId_creationId: { userId: 'user-1', creationId: key } }
+          })
+          expect(prisma.ad.count).not.toHaveBeenCalled()
+          expect(fileService.uploadAdPhoto).not.toHaveBeenCalled()
+          expect(prisma.ad.create).not.toHaveBeenCalled()
+        })
+
+        it('при гонке возвращает победившую запись и удаляет только лишнее фото', async () => {
+          prisma.ad.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(winner)
+          prisma.ad.create.mockRejectedValueOnce(
+            new Prisma.PrismaClientKnownRequestError('Duplicate', { code: 'P2002', clientVersion: 'test' })
+          )
+          await expect(service.saveDraft('user-1', dto, [file], undefined, key)).resolves.toEqual(winner)
+          expect(fileService.deleteFileByUrl).toHaveBeenCalledTimes(1)
+          expect(fileService.deleteFileByUrl).toHaveBeenCalledWith(NEW_URL)
+        })
+      })
+
       describe('лимит и чужие черновики', () => {
         const dto = { categoryId: 'cat-1', title: 'Т' } as any
 
@@ -781,6 +809,19 @@ describe('AdsService', () => {
         lng: 0
       }
 
+      it('повтор публикации возвращает первое объявление, новый ключ создаёт другое', async () => {
+        const key = '8b963244-eebd-4c8b-9d0a-5f026807a375'
+        const nextKey = '1c42667a-b60c-4c5c-937e-38a3a2eefbaf'
+        prisma.ad.findUnique.mockResolvedValueOnce(null)
+        const first = await service.create(dto, 'user-1', [], undefined, key)
+        prisma.ad.findUnique.mockResolvedValueOnce(first).mockResolvedValueOnce(null)
+        await expect(service.create(dto, 'user-1', [], undefined, key)).resolves.toEqual(first)
+        await service.create(dto, 'user-1', [], undefined, nextKey)
+        expect(prisma.ad.create).toHaveBeenCalledTimes(2)
+        expect(prisma.ad.create).toHaveBeenNthCalledWith(1, { data: expect.objectContaining({ creationId: key }) })
+        expect(prisma.ad.create).toHaveBeenNthCalledWith(2, { data: expect.objectContaining({ creationId: nextKey }) })
+      })
+
       it('не принимает неподтверждённый или чужой номер', async () => {
         userService.findById.mockResolvedValue({ phones: [{ phone: dto.phone, isVerified: false }] })
         await expect(service.create(dto, 'user-1', [])).rejects.toThrow('подтверждённый номер')
@@ -1021,7 +1062,10 @@ describe('AdsService', () => {
     })
 
     it('сохраняет количество при пустой странице резервного поиска', async () => {
-      prisma.$queryRaw.mockReset().mockResolvedValueOnce([{ count: 0n }]).mockResolvedValueOnce([{ count: 3n }])
+      prisma.$queryRaw
+        .mockReset()
+        .mockResolvedValueOnce([{ count: 0n }])
+        .mockResolvedValueOnce([{ count: 3n }])
       const result = await service.findAll({ search: 'картофль', page: 2 })
       expect(result.total).toBe(3)
       expect(result.items).toEqual([])

@@ -91,7 +91,7 @@ export const AdEdit = ({ id, categories }: AdEditProps) => {
       appendImageFields(formData, values.images, 'files')
     }
 
-    saveDraft(formData, {
+    return saveDraft(formData, {
       onSuccess: () => {
         router.push('/profile/settings/ads')
       }

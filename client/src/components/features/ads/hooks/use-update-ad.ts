@@ -21,7 +21,7 @@ export function useUpdateAd(id: string) {
   const queryClient = useQueryClient()
   const router = useRouter()
 
-  const { mutate, isPending: isLoadingUpdate } = useMutation({
+  const { mutateAsync, isPending: isLoadingUpdate } = useMutation({
     mutationKey: ['update ad', id],
     mutationFn: ({ data }: UpdateAdVariables) => adsService.update(id, data),
     onSuccess(_updatedAd, variables) {
@@ -42,7 +42,7 @@ export function useUpdateAd(id: string) {
     }
   })
 
-  const updateAd = (data: FormData, sentToReview?: boolean) => mutate({ data, sentToReview })
+  const updateAd = (data: FormData, sentToReview?: boolean) => mutateAsync({ data, sentToReview })
 
   return { updateAd, isLoadingUpdate }
 }
