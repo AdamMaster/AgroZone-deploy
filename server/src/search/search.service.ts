@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common'
 import { PrismaService } from '@/prisma/prisma.service'
+import { publicAdSql } from '@/ads/utils/public-ad.util'
 import { escapeSearchPattern, russianMatch, supportsRussianSearch, textMatch } from './search-pattern'
 import { CategoriesService } from '@/categories/categories.service'
 import { buildSearchConditions, normalizeSearchWords, useRussianForProduct } from './ads-search'
@@ -87,8 +88,7 @@ export class SearchService {
           FROM ads
           LEFT JOIN categories c ON ads.category_id = c.id
           WHERE
-            ads.status = 'PUBLISHED'
-            AND (ads.expires_at IS NULL OR ads.expires_at > NOW())
+            ${publicAdSql}
             AND ${match}
           ORDER BY ads.title, score DESC
         ) AS unique_ads

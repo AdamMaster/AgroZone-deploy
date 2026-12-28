@@ -19,5 +19,5 @@ export const adFormApi = {
     }),
 
   update: (id: string, body: FormData) =>
-    apiClient.patch<{ id: string }>(`/ads/${encodeURIComponent(id)}`, body, { timeoutMs: uploadTimeoutMs(body) })
+    apiClient.patch<{ id: string; status: string }>(`/ads/${encodeURIComponent(id)}`, body, { timeoutMs: uploadTimeoutMs(body) })
 }

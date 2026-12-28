@@ -56,9 +56,7 @@ export const AdEdit = ({ id, categories }: AdEditProps) => {
     categoryFeatures: ad.features ?? {}
   }
 
-  // Опубликованное и отклонённое объявление после сохранения само уходит на
-  // проверку; черновик, архивное и истёкшее остаются как были, и для них есть
-  // отдельное «Сохранить и опубликовать».
+  // Для опубликованного объявления сервер проверяет наличие изменений.
   const sendsToReviewOnSave = ad.status === 'PUBLISHED' || ad.status === 'REJECTED'
   const canPublishOnSave = ad.status === 'DRAFT' || ad.status === 'ARCHIVED' || ad.status === 'EXPIRED'
 

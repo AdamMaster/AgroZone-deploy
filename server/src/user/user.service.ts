@@ -17,6 +17,7 @@ import { DeleteAccountDto } from './dto/delete-account.dto'
 import { ConfigService } from '@nestjs/config'
 import { FileService } from '../file/file.service'
 import { AD_LIMITS } from '@/ads/constants/ads.constants'
+import { publicAdWhere } from '@/ads/utils/public-ad.util'
 import { isPremiumActive } from '@/premium/utils/is-premium-active.util'
 import { normalizeEmail } from '@/libs/common/utils/email.util'
 import { normalizePhone } from '@/libs/common/utils/phone.util'
@@ -139,10 +140,7 @@ export class UserService {
         _count: {
           select: {
             ads: {
-              where: {
-                status: AdStatus.PUBLISHED,
-                expiresAt: { gt: new Date() }
-              }
+              where: publicAdWhere()
             }
           }
         }

@@ -38,12 +38,14 @@ import { AdminSetAdExpirationDto } from './dto/admin-set-ad-expiration.dto'
 import { AdminSetAdCategoryDto } from './dto/admin-set-ad-category.dto'
 import { GeocodeService, GeoPoint } from './geocode.service'
 import { hasCoordinates } from './utils/has-coordinates.util'
+import { publicAdSql, publicAdWhere } from './utils/public-ad.util'
 import { getMissingPublishFields } from './utils/get-missing-publish-fields.util'
 import { adPricePatch, toStoredAdPrice } from './utils/ad-price.util'
 import { numericFeatureFilter } from './utils/numeric-feature-filter.util'
 import { reconcileCategoryFeatures } from './utils/reconcile-category-features.util'
 import { CategoriesService } from '@/categories/categories.service'
 import { randomBytes } from 'crypto'
+import { isDeepStrictEqual } from 'node:util'
 import slugify from 'slugify'
 import { UserService } from '@/user/user.service'
 import { type AccountPhone, adPhoneResolver, verifiedPhones } from './utils/ad-phone'
@@ -302,10 +304,7 @@ export class AdsService {
 
     const featureConditions = query.features ? await this.resolveFeatureFilters(query.categoryId, query.features) : []
 
-    const conditions: Prisma.Sql[] = [
-      Prisma.sql`ads.status = ${AdStatus.PUBLISHED}::"AdStatus"`,
-      Prisma.sql`ads.expires_at > now()`
-    ]
+    const conditions: Prisma.Sql[] = [publicAdSql]
 
     if (query.categoryId) {
       conditions.push(Prisma.sql`ads.category_id IN (SELECT id FROM category_tree)`)
@@ -588,12 +587,7 @@ export class AdsService {
   }
 
   private async loadAvailableLocations() {
-    const now = new Date()
-
-    const baseWhere = {
-      status: AdStatus.PUBLISHED,
-      expiresAt: { gt: now }
-    }
+    const baseWhere = publicAdWhere()
 
     const [cities, regionRows, localityRows] = await Promise.all([
       // Справочник городов (RuCity, датасет hflabs/city) — не зависит от
@@ -945,8 +939,7 @@ export class AdsService {
         select: {
           ads: {
             where: {
-              status: AdStatus.PUBLISHED,
-              expiresAt: { gt: now },
+              ...publicAdWhere(now),
               id: { not: adId }
             }
           }
@@ -1366,13 +1359,17 @@ export class AdsService {
   // объявлению (currentImages): список приходит с клиента, и без этой
   // проверки в объявление можно было бы вписать чужую ссылку, а потом, убрав
   // её, удалить чужой файл из S3.
+  private keptImages(currentImages: string[], keepImages?: string[]) {
+    return keepImages ? [...new Set(keepImages)].filter(url => currentImages.includes(url)) : currentImages
+  }
+
   async saveWithImages<T>(
     currentImages: string[],
     keepImages: string[] | undefined,
     newFiles: Express.Multer.File[] | undefined,
     write: (images: string[]) => Promise<T>
   ): Promise<T> {
-    const kept = keepImages ? [...new Set(keepImages)].filter(url => currentImages.includes(url)) : currentImages
+    const kept = this.keptImages(currentImages, keepImages)
     const removed = currentImages.filter(url => !kept.includes(url))
     const uploaded = await this.uploadImages(newFiles ?? [])
 
@@ -1485,15 +1482,26 @@ export class AdsService {
 
     const normalizedPhone = phone == null ? undefined : await adPhoneResolver(this.prisma, userId)(phone, ad.phone)
 
-    // PUBLISHED после правок уходит на повторную модерацию — уже было так.
-    // REJECTED — та же логика (и тот же переход REJECTED -> PENDING, что
-    // разрешён в AdStateMachineService по действию ACTIVATE): раз продавец
-    // специально зашёл поправить отклонённое объявление и жмёт "Сохранить",
-    // это и есть намерение отправить его на повторную проверку. Без этого
-    // объявление молча остаётся REJECTED навсегда — оно пропадает из
-    // очереди модератора (findPending видит только PENDING) и никаким
-    // действием на этой странице обратно вернуть его было нельзя (см.
-    // обсуждение с пользователем).
+    const patch = {
+      ...rest,
+      ...pricePatch,
+      phone: normalizedPhone,
+      features: features ? (normalizedFeatures as Prisma.InputJsonValue) : undefined
+    }
+    if (
+      ad.status === AdStatus.PUBLISHED &&
+      !files?.length &&
+      isDeepStrictEqual(this.keptImages(ad.images, existingImages), ad.images) &&
+      Object.entries(patch).every(([key, value]) => {
+        if (value === undefined) return true
+        const current = ad[key as keyof typeof ad]
+        return isDeepStrictEqual(value, key === 'features' ? (current ?? {}) : current)
+      })
+    ) {
+      return ad
+    }
+
+    // Для отклонённого объявления сохранение означает повторную отправку на проверку.
     const nextStatus =
       ad.status === AdStatus.PUBLISHED || ad.status === AdStatus.REJECTED ? AdStatus.PENDING : ad.status
 
@@ -1516,16 +1524,11 @@ export class AdsService {
       this.prisma.ad.update({
         where: { id },
         data: {
-          ...rest,
-          ...pricePatch,
+          ...patch,
           ...point,
           status: nextStatus,
           rejectionReason: null,
-          images,
-          ...(normalizedPhone !== undefined && {
-            phone: normalizedPhone
-          }),
-          features: features ? (normalizedFeatures as Prisma.InputJsonValue) : undefined
+          images
         }
       })
     )

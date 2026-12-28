@@ -10,10 +10,7 @@ import { adsService } from '../services'
 
 interface UpdateAdVariables {
   data: FormData
-  // Уходит ли объявление после сохранения на проверку: сервер переводит
-  // PUBLISHED и REJECTED обратно в PENDING (см. AdsService.update), и тост
-  // должен честно сказать, что оно ушло на повторную проверку, а не просто
-  // «обновлено», как будто ничего особенного не произошло.
+  // Возможна повторная проверка. Итоговый статус сообщает сервер.
   sentToReview?: boolean
 }
 
@@ -24,8 +21,10 @@ export function useUpdateAd(id: string) {
   const { mutateAsync, isPending: isLoadingUpdate } = useMutation({
     mutationKey: ['update ad', id],
     mutationFn: ({ data }: UpdateAdVariables) => adsService.update(id, data),
-    onSuccess(_updatedAd, variables) {
-      if (variables.sentToReview) {
+    onSuccess(updatedAd, variables) {
+      if (variables.sentToReview && updatedAd.status === 'PUBLISHED') {
+        toast.success('Объявление осталось опубликованным. Изменений нет')
+      } else if (variables.sentToReview) {
         toast.success('Объявление отправлено на повторную проверку', {
           description: 'Модератор рассмотрит его ещё раз, обычно это занимает около 15 минут'
         })

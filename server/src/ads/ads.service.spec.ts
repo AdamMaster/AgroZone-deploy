@@ -522,6 +522,39 @@ describe('AdsService', () => {
       })
     })
 
+    describe('сохранение опубликованного объявления', () => {
+      const published = { ...existingAd, status: 'PUBLISHED', price: 100n, priceFrom: false, features: null }
+
+      beforeEach(() => {
+        prisma.ad.findFirst.mockResolvedValue(published)
+      })
+
+      it('оставляет публикацию без записи в БД при совпадении нормализованных полей', async () => {
+        const result = await service.update(
+          'ad-1',
+          { price: 100.1, priceFrom: false, features: {}, existingImages: [OLD_A, OLD_B] },
+          'user-1'
+        )
+        expect(result).toBe(published)
+        expect(prisma.ad.update).not.toHaveBeenCalled()
+      })
+
+      it.each([
+        { price: 101 },
+        { existingImages: [OLD_B, OLD_A] },
+        { existingImages: [OLD_A] },
+        { title: 'Новое название' }
+      ])('отправляет на проверку при изменении %o', async patch => {
+        const result = await service.update('ad-1', patch, 'user-1')
+        expect(result.status).toBe('PENDING')
+      })
+
+      it('отправляет на проверку при загрузке новой фотографии', async () => {
+        const result = await service.update('ad-1', {}, 'user-1', [file])
+        expect(result.status).toBe('PENDING')
+      })
+    })
+
     describe('saveDraft', () => {
       beforeEach(() => {
         categoriesService.getCategoryPath.mockResolvedValue(['tehnika'])
@@ -1315,7 +1348,7 @@ describe('AdsService', () => {
 
       expect(include.user.select._count.select.ads.where).toEqual({
         status: 'PUBLISHED',
-        expiresAt: { gt: expect.any(Date) },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: expect.any(Date) } }],
         id: { not: 'ad-1' }
       })
     })

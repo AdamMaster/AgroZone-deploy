@@ -40,8 +40,7 @@ export function useCreateAd() {
 
 // Чем заканчивается сохранение правок:
 //  - save — объявление остаётся как было (на проверку не уходит);
-//  - resubmit — опубликованное или отклонённое объявление сервер сам
-//    отправляет на повторную проверку;
+//  - resubmit — повторная проверка отклонённого или изменённого опубликованного объявления;
 //  - publish — «Сохранить и опубликовать» для черновика, архивного и
 //    истёкшего: правки, затем отправка на модерацию.
 export type UpdateAdMode = 'save' | 'resubmit' | 'publish'
@@ -69,11 +68,14 @@ export function useUpdateAd(id: string) {
 
   return useMutation({
     mutationFn: async ({ body, mode }: UpdateAdVariables) => {
-      await adFormApi.update(id, body)
+      const updated = await adFormApi.update(id, body)
       if (mode === 'publish') await adDetailApi.activate(id)
+      return updated
     },
-    onSuccess: (_result, { mode }) => {
-      const { title, description } = UPDATE_TOASTS[mode]
+    onSuccess: (updated, { mode }) => {
+      const { title, description } = mode === 'resubmit' && updated.status === 'PUBLISHED'
+        ? { title: 'Объявление осталось опубликованным. Изменений нет' }
+        : UPDATE_TOASTS[mode]
       toast.success(title, { description })
       void queryClient.invalidateQueries({ queryKey: ADS_QUERY_KEY })
     },
