@@ -32,7 +32,7 @@ import { priceUnitLabel } from '@/shared/constants/units'
 import { useProfile } from '@/shared/hooks'
 import { findCategoryById, getPathToCategory } from '@/shared/utils'
 
-import { CreateAdSchema, DRAFT_REQUIRED_FIELDS, DraftAdFieldsSchema, TypeCreateAdSchema } from '../schemes'
+import { CreateAdSchema, PublishAdSchema, DRAFT_REQUIRED_FIELDS, DraftAdFieldsSchema, TypeCreateAdSchema } from '../schemes'
 import { ICategory, ICategoryFeature } from '../types/ad.types'
 import { validateFeatureBounds } from '../utils/feature-bounds'
 import { normalizeFeatureUnits, restoreSellerUnits } from '../utils/normalize-feature-units'
@@ -106,7 +106,7 @@ export const AdForm = ({
   const { defaultPhone } = useAdPhones()
 
   const form = useForm<TypeCreateAdSchema>({
-    resolver: zodResolver(CreateAdSchema),
+    resolver: zodResolver(!isEdit || isDraft ? PublishAdSchema : CreateAdSchema),
     defaultValues: {
       title: '',
       images: [],

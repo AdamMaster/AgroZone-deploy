@@ -11,6 +11,7 @@ import type { AdFormPhoto } from '../types/ad-form.types'
 import { SortablePhotoGrid } from './sortable-photo-grid'
 
 interface PhotoUploaderProps {
+  error?: string
   photos: AdFormPhoto[]
   onChange: (photos: AdFormPhoto[]) => void
   maxFiles: number
@@ -26,6 +27,7 @@ let localPhotoCounter = 0
 // «Фотографии» — PhotoUploader сайта: сетка 3 в ряд, плитка «Добавить фото»,
 // перестановка, удаление; выбранные снимки сжимаются на телефоне.
 export function PhotoUploader({
+  error,
   photos,
   onChange,
   maxFiles,
@@ -70,6 +72,7 @@ export function PhotoUploader({
           изменить порядок.)
         </Text>
       </Text>
+      {error && <Text className='text-sm text-red-500'>{error}</Text>}
 
       <SortablePhotoGrid
         photos={photos}

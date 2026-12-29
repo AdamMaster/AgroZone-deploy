@@ -30,7 +30,7 @@ import { type NewPhotosField, buildAdFormData } from '../lib/build-ad-form-data'
 import { validateFeatureBounds } from '../lib/feature-bounds'
 import { normalizeFeatureUnits, reconcileCategoryFeatures, restoreSellerUnits } from '../lib/feature-values'
 import { isLooseSupply, packageLabel } from '../lib/packaging'
-import { type AdFormFields, type AdFormValues, DRAFT_REQUIRED_FIELDS, adFormSchema } from '../schemas/ad-form.schema'
+import { type AdFormFields, type AdFormValues, DRAFT_REQUIRED_FIELDS, adFormSchema, publishAdSchema } from '../schemas/ad-form.schema'
 import type { EditableAd } from '../types/ad-form.types'
 import { CategoryStep } from './category-step'
 import { FeatureField } from './feature-field'
@@ -113,7 +113,7 @@ export function AdForm(props: AdFormProps) {
   const [isPhotosProcessing, setIsPhotosProcessing] = useState(false)
 
   const form = useForm<AdFormFields, unknown, AdFormValues>({
-    resolver: zodResolver(adFormSchema),
+    resolver: zodResolver(!isEdit || isDraft ? publishAdSchema : adFormSchema),
     defaultValues: ad ? valuesFromAd(ad) : EMPTY_VALUES
   })
 
@@ -397,8 +397,9 @@ export function AdForm(props: AdFormProps) {
               <Controller
                 control={form.control}
                 name='photos'
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <PhotoUploader
+                    error={fieldState.error?.message}
                     photos={field.value}
                     onChange={field.onChange}
                     maxFiles={profile?.maxUploadLimit ?? DEFAULT_PHOTO_LIMIT}

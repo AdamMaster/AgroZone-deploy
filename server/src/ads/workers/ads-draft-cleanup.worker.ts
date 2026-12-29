@@ -100,14 +100,42 @@ export class AdsDraftCleanupWorker {
     for (const draft of drafts) {
       try {
         // Повторная проверка в самом DELETE защищает от сохранения и отправки на модерацию.
-        const { count } = await this.prisma.ad.deleteMany({
-          where: { ...expired, id: draft.id, images: { equals: draft.images } }
+        await this.prisma.$transaction(async tx => {
+          const { count } = await tx.ad.deleteMany({
+            where: { ...expired, id: draft.id, images: { equals: draft.images } }
+          })
+          if (count === 1 && draft.images.length) {
+            await tx.draftPhotoDeletion.createMany({ data: [...new Set(draft.images)].map(url => ({ url })) })
+          }
         })
-        if (count === 1 && draft.images.length > 0) {
-          await this.fileService.deleteFilesQuietly(draft.images)
-        }
       } catch (error) {
         this.logger.error(`Не удалось удалить старый черновик ${draft.id}`, error)
+      }
+    }
+  }
+
+  @Cron('*/1 * * * *', { waitForCompletion: true })
+  async deleteQueuedPhotos() {
+    const queue = this.prisma.draftPhotoDeletion
+    const now = new Date()
+    const jobs = await queue.findMany({
+      where: { dueAt: { lte: now } },
+      orderBy: [{ dueAt: 'asc' }, { id: 'asc' }],
+      take: 100
+    })
+    for (const job of jobs) {
+      try {
+        // Резервируем задание до обращения к S3. После остановки процесса оно снова станет доступно.
+        const delay = Math.min(60, 2 ** job.attempts) * 60_000
+        const { count } = await queue.updateMany({
+          where: { id: job.id, attempts: job.attempts },
+          data: { attempts: { increment: 1 }, dueAt: new Date(Date.now() + delay) }
+        })
+        if (!count) continue
+        await this.fileService.deleteFileByUrl(job.url)
+        await queue.deleteMany({ where: { id: job.id, attempts: job.attempts + 1 } })
+      } catch (error) {
+        this.logger.error(`Ошибка удаления фото черновика, задание ${job.id}`, error)
       }
     }
   }

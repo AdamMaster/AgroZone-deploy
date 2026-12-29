@@ -41,5 +41,9 @@ export const DRAFT_REQUIRED_FIELDS = ['title', 'categoryId'] as const
 
 // Поля формы (точки может ещё не быть) и проверенные значения для отправки
 // (точка уже есть).
+export const publishAdSchema = adFormSchema.extend({
+  photos: adFormSchema.shape.photos.min(1, 'Добавьте хотя бы одно фото')
+})
+
 export type AdFormFields = z.input<typeof adFormSchema>
 export type AdFormValues = z.output<typeof adFormSchema>

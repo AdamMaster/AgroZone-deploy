@@ -842,14 +842,19 @@ describe('AdsService', () => {
         lng: 0
       }
 
+      it('не создаёт объявление без загруженных фото', async () => {
+        await expect(service.create(dto, 'user-1', [])).rejects.toThrow('Добавьте хотя бы одно фото')
+        expect(prisma.ad.create).not.toHaveBeenCalled()
+      })
+
       it('повтор публикации возвращает первое объявление, новый ключ создаёт другое', async () => {
         const key = '8b963244-eebd-4c8b-9d0a-5f026807a375'
         const nextKey = '1c42667a-b60c-4c5c-937e-38a3a2eefbaf'
         prisma.ad.findUnique.mockResolvedValueOnce(null)
-        const first = await service.create(dto, 'user-1', [], undefined, key)
+        const first = await service.create(dto, 'user-1', [file], undefined, key)
         prisma.ad.findUnique.mockResolvedValueOnce(first).mockResolvedValueOnce(null)
-        await expect(service.create(dto, 'user-1', [], undefined, key)).resolves.toEqual(first)
-        await service.create(dto, 'user-1', [], undefined, nextKey)
+        await expect(service.create(dto, 'user-1', [file], undefined, key)).resolves.toEqual(first)
+        await service.create(dto, 'user-1', [file], undefined, nextKey)
         expect(prisma.ad.create).toHaveBeenCalledTimes(2)
         expect(prisma.ad.create).toHaveBeenNthCalledWith(1, { data: expect.objectContaining({ creationId: key }) })
         expect(prisma.ad.create).toHaveBeenNthCalledWith(2, { data: expect.objectContaining({ creationId: nextKey }) })
@@ -857,8 +862,8 @@ describe('AdsService', () => {
 
       it('не принимает неподтверждённый или чужой номер', async () => {
         userService.findById.mockResolvedValue({ phones: [{ phone: dto.phone, isVerified: false }] })
-        await expect(service.create(dto, 'user-1', [])).rejects.toThrow('подтверждённый номер')
-        await expect(service.create({ ...dto, phone: '79000000000' }, 'user-1', [])).rejects.toThrow(
+        await expect(service.create(dto, 'user-1', [file])).rejects.toThrow('подтверждённый номер')
+        await expect(service.create({ ...dto, phone: '79000000000' }, 'user-1', [file])).rejects.toThrow(
           'подтверждённый номер'
         )
         expect(prisma.ad.create).not.toHaveBeenCalled()
@@ -908,7 +913,7 @@ describe('AdsService', () => {
         const withAddress = { ...dto, address: 'г Ставрополь, ул Ленина, 1' }
 
         it('координаты из формы принимаются как есть, геокодер не нужен', async () => {
-          await service.create({ ...withAddress, lat: 55.75, lng: 37.61 }, 'user-1', [])
+          await service.create({ ...withAddress, lat: 55.75, lng: 37.61 }, 'user-1', [file])
 
           expect(geocodeService.getCoordsFromAddress).not.toHaveBeenCalled()
           expect(prisma.ad.create).toHaveBeenCalledWith(
@@ -917,7 +922,7 @@ describe('AdsService', () => {
         })
 
         it('форма прислала 0, 0 — координаты определяются по адресу', async () => {
-          await service.create({ ...withAddress, lat: 0, lng: 0 }, 'user-1', [])
+          await service.create({ ...withAddress, lat: 0, lng: 0 }, 'user-1', [file])
 
           expect(geocodeService.getCoordsFromAddress).toHaveBeenCalledWith('г Ставрополь, ул Ленина, 1')
           expect(prisma.ad.create).toHaveBeenCalledWith(
@@ -1410,6 +1415,7 @@ describe('AdsService', () => {
   // модератора: владелец не может ни переписать, ни снять, ни удалить его.
   describe('отправка черновика на модерацию (activate)', () => {
     const complete = {
+      images: ['photo.jpg'],
       id: 'ad1',
       userId: 'owner',
       status: 'DRAFT',
@@ -1448,6 +1454,12 @@ describe('AdsService', () => {
       prisma.ad.findFirst.mockResolvedValue(complete)
       prisma.userPhone.findMany.mockResolvedValue([])
       await expect(service.activate('ad1', 'owner')).rejects.toThrow('подтверждённый номер')
+      expect(prisma.ad.update).not.toHaveBeenCalled()
+    })
+
+    it('не публикует черновик без фотографий', async () => {
+      prisma.ad.findFirst.mockResolvedValue({ ...complete, images: [] })
+      await expect(service.activate('ad1', 'owner')).rejects.toThrow('Добавьте хотя бы одно фото')
       expect(prisma.ad.update).not.toHaveBeenCalled()
     })
 

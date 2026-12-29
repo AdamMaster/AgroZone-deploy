@@ -3,8 +3,13 @@ import { AdsDraftCleanupWorker } from './ads-draft-cleanup.worker'
 const DAY_MS = 24 * 60 * 60 * 1000
 
 describe('AdsDraftCleanupWorker', () => {
-  let prisma: { ad: { findMany: jest.Mock; deleteMany: jest.Mock } }
-  let fileService: { deleteFilesQuietly: jest.Mock }
+  let prisma: {
+    $transaction: jest.Mock
+    draftPhotoDeletion: typeof queue
+    ad: { findMany: jest.Mock; deleteMany: jest.Mock }
+  }
+  let queue: { createMany: jest.Mock; findMany: jest.Mock; updateMany: jest.Mock; deleteMany: jest.Mock }
+  let fileService: { deleteFileByUrl: jest.Mock }
   let notificationsService: { notifyDraftsExpiring: jest.Mock }
   let worker: AdsDraftCleanupWorker
 
@@ -18,10 +23,13 @@ describe('AdsDraftCleanupWorker', () => {
   beforeEach(() => {
     jest.useFakeTimers().setSystemTime(NOW)
 
+    queue = { createMany: jest.fn(), findMany: jest.fn(), updateMany: jest.fn(), deleteMany: jest.fn() }
     prisma = {
+      draftPhotoDeletion: queue,
+      $transaction: jest.fn((callback: (tx: typeof prisma) => Promise<void>) => callback(prisma)),
       ad: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 1 }) }
     }
-    fileService = { deleteFilesQuietly: jest.fn().mockResolvedValue(undefined) }
+    fileService = { deleteFileByUrl: jest.fn().mockResolvedValue(undefined) }
     notificationsService = { notifyDraftsExpiring: jest.fn().mockResolvedValue({}) }
     worker = new AdsDraftCleanupWorker(prisma as any, fileService as any, notificationsService as any)
   })
@@ -95,7 +103,7 @@ describe('AdsDraftCleanupWorker', () => {
       })
     })
 
-    it('удаляет фотографии только после успешного удаления подходящего черновика', async () => {
+    it('ставит фотографии в очередь только после успешного удаления подходящего черновика', async () => {
       const images = ['a.jpg', 'b.jpg']
       mockQueries([], [{ id: 'd1', images }])
 
@@ -109,9 +117,9 @@ describe('AdsDraftCleanupWorker', () => {
           images: { equals: images }
         }
       })
-      expect(fileService.deleteFilesQuietly).toHaveBeenCalledWith(images)
+      expect(queue.createMany).toHaveBeenCalledWith({ data: images.map(url => ({ url })) })
       expect(prisma.ad.deleteMany.mock.invocationCallOrder[0]).toBeLessThan(
-        fileService.deleteFilesQuietly.mock.invocationCallOrder[0]
+        queue.createMany.mock.invocationCallOrder[0]
       )
     })
 
@@ -121,7 +129,7 @@ describe('AdsDraftCleanupWorker', () => {
 
       await worker.cleanupDrafts()
 
-      expect(fileService.deleteFilesQuietly).not.toHaveBeenCalled()
+      expect(queue.createMany).not.toHaveBeenCalled()
     })
 
     it('при ошибке БД сохраняет фото и продолжает очистку остальных черновиков', async () => {
@@ -136,15 +144,15 @@ describe('AdsDraftCleanupWorker', () => {
 
       await worker.cleanupDrafts()
 
-      expect(fileService.deleteFilesQuietly).toHaveBeenCalledTimes(1)
-      expect(fileService.deleteFilesQuietly).toHaveBeenCalledWith(['b.jpg'])
+      expect(queue.createMany).toHaveBeenCalledTimes(1)
+      expect(queue.createMany).toHaveBeenCalledWith({ data: [{ url: 'b.jpg' }] })
     })
     it('черновик без фото удаляется без обращений к S3', async () => {
       mockQueries([], [{ id: 'd1', images: [] }])
 
       await worker.cleanupDrafts()
 
-      expect(fileService.deleteFilesQuietly).not.toHaveBeenCalled()
+      expect(queue.createMany).not.toHaveBeenCalled()
       expect(prisma.ad.deleteMany).toHaveBeenCalledTimes(1)
     })
 
@@ -155,5 +163,29 @@ describe('AdsDraftCleanupWorker', () => {
 
       expect(prisma.ad.deleteMany).toHaveBeenCalledTimes(1)
     })
+  })
+  it('повторяет удаление после сбоя S3 и завершает задание только после успеха', async () => {
+    const job = { id: 'job', url: 'a.jpg', attempts: 0 }
+    queue.findMany.mockResolvedValueOnce([job]).mockResolvedValueOnce([{ ...job, attempts: 1 }])
+    queue.updateMany.mockResolvedValue({ count: 1 })
+    fileService.deleteFileByUrl.mockRejectedValueOnce(new Error('S3 down'))
+
+    await worker.deleteQueuedPhotos()
+    expect(queue.deleteMany).not.toHaveBeenCalled()
+    expect(queue.updateMany).toHaveBeenCalledWith({
+      where: { id: job.id, attempts: 0 },
+      data: { attempts: { increment: 1 }, dueAt: new Date(NOW + 60_000) }
+    })
+    jest.advanceTimersByTime(60_000)
+    await worker.deleteQueuedPhotos()
+    expect(fileService.deleteFileByUrl).toHaveBeenCalledTimes(2)
+    expect(queue.deleteMany).toHaveBeenCalledWith({ where: { id: job.id, attempts: 2 } })
+  })
+
+  it('пропускает задание, которое уже забрал другой процесс', async () => {
+    queue.findMany.mockResolvedValue([{ id: 'job', url: 'a.jpg', attempts: 0 }])
+    queue.updateMany.mockResolvedValue({ count: 0 })
+    await worker.deleteQueuedPhotos()
+    expect(fileService.deleteFileByUrl).not.toHaveBeenCalled()
   })
 })

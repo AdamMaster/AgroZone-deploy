@@ -23,7 +23,7 @@ import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { Control, useController } from 'react-hook-form'
 import { toast } from 'sonner'
 
-import { Label } from '@/components/ui'
+import { FieldError, Label } from '@/components/ui'
 
 import { compressImage } from '@/shared/utils'
 
@@ -91,13 +91,13 @@ const SortablePhotoTile = ({ id, url, onRemove }: SortablePhotoTileProps) => {
 }
 
 export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessingChange }: PhotoUploaderProps) => {
-  const { field } = useController<TypeCreateAdSchema, 'images'>({
+  const { field: { value, ref: addPhotoRef, onChange }, fieldState } = useController<TypeCreateAdSchema, 'images'>({
     name,
     control
   })
   const inputRef = useRef<HTMLInputElement>(null)
 
-  const currentFiles = useMemo<PhotoItem[]>(() => field.value ?? [], [field.value])
+  const currentFiles = useMemo<PhotoItem[]>(() => value ?? [], [value])
   const count = currentFiles.length
 
   // Сжатие асинхронное: к его концу пользователь мог удалить или переставить
@@ -169,7 +169,7 @@ export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessing
     const newIndex = ids.indexOf(String(over.id))
     if (oldIndex === -1 || newIndex === -1) return
 
-    field.onChange(arrayMove(currentFiles, oldIndex, newIndex))
+    onChange(arrayMove(currentFiles, oldIndex, newIndex))
   }
 
   const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -206,7 +206,7 @@ export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessing
       }
 
       if (acceptedFiles.length > 0) {
-        field.onChange([...latestFilesRef.current, ...acceptedFiles])
+        onChange([...latestFilesRef.current, ...acceptedFiles])
       }
     } finally {
       setIsProcessing(false)
@@ -214,7 +214,7 @@ export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessing
   }
 
   const removeFile = (index: number) => {
-    field.onChange(currentFiles.filter((_, i) => i !== index))
+    onChange(currentFiles.filter((_, i) => i !== index))
   }
 
   return (
@@ -225,6 +225,7 @@ export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessing
           (Объявления с фотографиями получают больше просмотров и откликов. Перетащите, чтобы изменить порядок.)
         </span>
       </Label>
+      {fieldState.error && <FieldError id="ad-photo-error" errors={[fieldState.error]} />}
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
         <SortableContext items={items.map(i => i.id)} strategy={rectSortingStrategy}>
           <div className='grid grid-cols-3 gap-1 sm:grid-cols-4 sm:gap-2 md:grid-cols-5 md:gap-4'>
@@ -234,6 +235,8 @@ export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessing
 
             {currentFiles.length < maxFiles && (
               <button
+                ref={addPhotoRef}
+                aria-describedby={fieldState.invalid ? 'ad-photo-error' : undefined}
                 type='button'
                 onClick={() => inputRef.current?.click()}
                 disabled={isProcessing}

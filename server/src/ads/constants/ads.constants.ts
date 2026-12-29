@@ -5,6 +5,7 @@ export const AD_LIMITS = {
   PREMIUM: 15
 }
 
+export const AD_PHOTO_REQUIRED = 'Добавьте хотя бы одно фото'
 export const AD_MAX_FILE_SIZE = 10 * 1024 * 1024
 export const AD_PHONE_ERROR = 'Выберите подтверждённый номер своего аккаунта или оставьте поле пустым.'
 

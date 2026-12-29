@@ -854,6 +854,16 @@ model AdImportRow {
   @@map("ad_import_rows")
 }
 
+model DraftPhotoDeletion {
+  id        String   @id @default(uuid())
+  url       String
+  dueAt     DateTime @default(now()) @map("due_at")
+  attempts  Int      @default(0)
+
+  @@index([dueAt, id])
+  @@map("draft_photo_deletions")
+}
+
 model Ad {
   id          String    @id @default(uuid())
   importRow   AdImportRow?

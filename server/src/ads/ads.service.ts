@@ -39,6 +39,7 @@ import { AdminSetAdCategoryDto } from './dto/admin-set-ad-category.dto'
 import { GeocodeService, GeoPoint } from './geocode.service'
 import { hasCoordinates } from './utils/has-coordinates.util'
 import { publicAdSql, publicAdWhere } from './utils/public-ad.util'
+import { AD_PHOTO_REQUIRED } from './constants/ads.constants'
 import { getMissingPublishFields } from './utils/get-missing-publish-fields.util'
 import { adPricePatch, toStoredAdPrice } from './utils/ad-price.util'
 import { numericFeatureFilter } from './utils/numeric-feature-filter.util'
@@ -163,6 +164,7 @@ export class AdsService {
     const existing = await this.findCreatedAd(userId, creationId)
     if (existing) return existing
 
+    if (!files?.length) throw new BadRequestException(AD_PHOTO_REQUIRED)
     await this.validateFileLimits(userId, files)
 
     const user = await this.userService.findById(userId)
@@ -1778,6 +1780,7 @@ export class AdsService {
       if (missing.length > 0) {
         throw new BadRequestException(`Чтобы опубликовать, заполните: ${missing.join(', ')}`)
       }
+      if (!ad.images?.length) throw new BadRequestException(AD_PHOTO_REQUIRED)
       if (ad.phone) await adPhoneResolver(this.prisma, userId)('+' + ad.phone)
     }
 

@@ -41,6 +41,10 @@ export const CreateAdSchema = z.object({
 // остальное можно дозаполнить позже. Полную проверку (CreateAdSchema)
 // проходит публикация, а на сервере её дублирует отправка черновика на
 // модерацию (AdsService.activate).
+export const PublishAdSchema = CreateAdSchema.extend({
+  images: CreateAdSchema.shape.images.unwrap().min(1, 'Добавьте хотя бы одно фото')
+})
+
 export const DraftAdFieldsSchema = CreateAdSchema.pick({ title: true, categoryId: true })
 
 export const DRAFT_REQUIRED_FIELDS = ['title', 'categoryId'] as const
