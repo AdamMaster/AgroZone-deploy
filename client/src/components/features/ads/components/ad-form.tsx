@@ -157,11 +157,11 @@ export const AdForm = ({
     }
   }
 
-
   // Черновик не проходит полную проверку формы — только название и категорию;
   // trigger показывает ошибку у этих полей, остальные не трогает.
   const handleSaveDraft =
-    (!isEdit || isDraft) && onSaveDraft &&
+    (!isEdit || isDraft) &&
+    onSaveDraft &&
     (async () => {
       const values = form.getValues()
 
@@ -331,7 +331,7 @@ export const AdForm = ({
                         >
                           <SelectTrigger className='! h-11! px-4 sm:h-12!'>
                             <SelectValue placeholder='Единица цены'>
-                              {(value: string | null) => (value ? (priceUnitLabel(value, priceUnits)) : 'Единица цены')}
+                              {(value: string | null) => (value ? priceUnitLabel(value, priceUnits) : 'Единица цены')}
                             </SelectValue>
                           </SelectTrigger>
                           <SelectContent alignItemWithTrigger={false} align='start'>
@@ -390,6 +390,7 @@ export const AdForm = ({
                   //   error={fieldState.error?.message}
                   // />
                   <AddressInput
+                    ref={field.ref}
                     value={field.value}
                     error={fieldState.error?.message}
                     onChange={geoData => {

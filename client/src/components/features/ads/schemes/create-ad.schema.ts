@@ -19,7 +19,7 @@ export const CreateAdSchema = z.object({
   // подходит для любой категории.
   unit: z.string().default('ITEM'),
   images: z.array(z.any()).default([]),
-  address: z.string().min(5, 'Укажите адрес'),
+  address: z.string().trim().min(5, 'Укажите адрес'),
   // 0, 0 — «координат нет»: у части адресов подсказка их не возвращает. Форму
   // это не блокирует: точку по тексту адреса определяет сервер (AdsService
   // .resolvePoint), а если не сможет — вернёт понятную ошибку.

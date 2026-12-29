@@ -33,6 +33,9 @@ export function useSaveDraft(initialDraftId?: string) {
         setDraftId(response.id)
       }
 
+      // Редактор читает defaultValues один раз. При повторном открытии ему нужны
+      // свежие данные владельца, включая добавленные и удалённые фотографии.
+      queryClient.resetQueries({ queryKey: ['ad', response.id], exact: true })
       queryClient.invalidateQueries({ queryKey: ['my-ads'] })
     },
     onError(error) {

@@ -69,11 +69,11 @@ export function useUpdateAd(id: string) {
   return useMutation({
     mutationFn: async ({ body, mode }: UpdateAdVariables) => {
       const updated = await adFormApi.update(id, body)
-      if (mode === 'publish') await adDetailApi.activate(id)
+      if (mode === 'publish') return adDetailApi.activate(id)
       return updated
     },
     onSuccess: (updated, { mode }) => {
-      const { title, description } = mode === 'resubmit' && updated.status === 'PUBLISHED'
+      const { title, description } = mode === 'publish' && updated.status === 'PUBLISHED' ? { title: 'Объявление опубликовано' } : mode === 'resubmit' && updated.status === 'PUBLISHED'
         ? { title: 'Объявление осталось опубликованным. Изменений нет' }
         : UPDATE_TOASTS[mode]
       toast.success(title, { description })

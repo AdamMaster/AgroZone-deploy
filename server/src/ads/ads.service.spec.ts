@@ -1425,6 +1425,25 @@ describe('AdsService', () => {
       prisma.ad.update.mockResolvedValue({ id: 'ad1' })
     })
 
+    it.each([
+      ['PUBLISHED', 'PUBLISHED'],
+      ['PENDING', 'PENDING']
+    ])('после архивации %s возвращает объявление в %s', async (status, expected) => {
+      prisma.ad.findFirst.mockResolvedValue({ ...complete, status })
+      await service.archive('ad1', 'owner')
+      const archived = prisma.ad.update.mock.calls[0][0].data
+      expect(archived.restoreApproved).toBe(status === 'PUBLISHED')
+      prisma.ad.findFirst.mockResolvedValue({ ...complete, ...archived })
+      await service.activate('ad1', 'owner')
+      expect(prisma.ad.update.mock.calls[1][0].data).toMatchObject({ status: expected, archivedAt: null })
+    })
+
+    it('правка в архиве отменяет возврат без проверки', async () => {
+      prisma.ad.findFirst.mockResolvedValue({ ...complete, status: 'ARCHIVED', restoreApproved: true, images: [] })
+      await service.update('ad1', { title: 'Новый заголовок' }, 'owner')
+      expect(prisma.ad.update.mock.calls[0][0].data.restoreApproved).toBe(false)
+    })
+
     it('не отправляет черновик с отвязанным номером', async () => {
       prisma.ad.findFirst.mockResolvedValue(complete)
       prisma.userPhone.findMany.mockResolvedValue([])

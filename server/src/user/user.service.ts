@@ -1181,7 +1181,7 @@ export class UserService {
       // из каталога переводом в архив.
       await tx.ad.updateMany({
         where: { userId, status: { not: AdStatus.ARCHIVED } },
-        data: { status: AdStatus.ARCHIVED, archivedAt: new Date() }
+        data: { status: AdStatus.ARCHIVED, archivedAt: new Date(), restoreApproved: false }
       })
 
       // Диалоги этого юзера, где собеседник уже тоже удалил свой аккаунт

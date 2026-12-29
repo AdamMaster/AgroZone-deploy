@@ -169,7 +169,7 @@ export class DealerFeedSyncService {
       if (existing.externalId && !seenExternalIds.has(existing.externalId) && existing.status !== AdStatus.ARCHIVED) {
         await this.prisma.ad.update({
           where: { id: existing.id },
-          data: { status: AdStatus.ARCHIVED, archivedAt: new Date() }
+          data: { status: AdStatus.ARCHIVED, archivedAt: new Date(), restoreApproved: false }
         })
         removed++
       }

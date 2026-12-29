@@ -169,7 +169,7 @@ export function useBatch(initial: Batch) {
       })
       setRows(latest.current)
       toast.success('Отправлено на модерацию: ' + sent.size)
-      for (const key of ['my-ads', 'my-ads-status-counts']) void client.invalidateQueries({ queryKey: [key] })
+      void client.invalidateQueries({ queryKey: ['my-ads'] })
     })
   }
   function confirmMatch(id: string, confirmed: boolean) {

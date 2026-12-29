@@ -6,7 +6,7 @@ import { adsService } from '../services/ads.service'
 
 export function useMyAdsStatusCounts() {
   const { data, isLoading } = useQuery({
-    queryKey: ['my-ads-status-counts'],
+    queryKey: ['my-ads', 'status-counts'],
     queryFn: () => adsService.getMyAdsStatusCounts()
   })
 

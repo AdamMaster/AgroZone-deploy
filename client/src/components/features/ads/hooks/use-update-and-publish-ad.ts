@@ -21,9 +21,11 @@ export function useUpdateAndPublishAd(id: string) {
     mutationKey: ['update and publish ad', id],
     mutationFn: async (data: FormData) => {
       await adsService.update(id, data)
-      await adsService.activate(id)
+      return adsService.activate(id)
     },
-    onSuccess() {
+    onSuccess(ad) {
+      if (ad.status === 'PUBLISHED') toast.success('Объявление опубликовано')
+      else
       toast.success('Объявление отправлено на модерацию', {
         description: 'Модератор проверит его, обычно это занимает около 15 минут'
       })

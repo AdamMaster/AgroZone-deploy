@@ -1489,7 +1489,7 @@ export class AdsService {
       features: features ? (normalizedFeatures as Prisma.InputJsonValue) : undefined
     }
     if (
-      ad.status === AdStatus.PUBLISHED &&
+      (ad.status === AdStatus.PUBLISHED || ad.status === AdStatus.ARCHIVED) &&
       !files?.length &&
       isDeepStrictEqual(this.keptImages(ad.images, existingImages), ad.images) &&
       Object.entries(patch).every(([key, value]) => {
@@ -1527,6 +1527,7 @@ export class AdsService {
           ...patch,
           ...point,
           status: nextStatus,
+          restoreApproved: false,
           rejectionReason: null,
           images
         }
@@ -1751,12 +1752,17 @@ export class AdsService {
     }
 
     const status = this.adStateMachine.transition(ad.status, 'ARCHIVE')
+    const now = new Date()
 
     return this.prisma.ad.update({
-      where: { id },
+      where: { id, status: ad.status, updatedAt: ad.updatedAt },
       // archivedAt — момент, от которого AdsArchivePurgeWorker отсчитывает
       // 30 дней хранения в архиве (см. schema.prisma, комментарий у поля).
-      data: { status, archivedAt: new Date() }
+      data: {
+        status,
+        archivedAt: now,
+        restoreApproved: ad.status === AdStatus.PUBLISHED && (!ad.expiresAt || ad.expiresAt > now)
+      }
     })
   }
 
@@ -1783,6 +1789,19 @@ export class AdsService {
     const point = needsPoint ? await this.resolvePoint(ad.address, ad.lat, ad.lng) : undefined
 
     const nextStatus = this.adStateMachine.transition(ad.status, 'ACTIVATE')
+    if (ad.status === AdStatus.ARCHIVED && ad.restoreApproved) {
+      const now = new Date()
+      return this.prisma.ad.update({
+        where: { id, status: AdStatus.ARCHIVED, restoreApproved: true, updatedAt: ad.updatedAt },
+        data: {
+          status: AdStatus.PUBLISHED,
+          archivedAt: null,
+          restoreApproved: false,
+          publishedAt: now,
+          expiresAt: this.getExpirationDateFrom(now)
+        }
+      })
+    }
 
     return this.prisma.ad.update({
       where: { id },

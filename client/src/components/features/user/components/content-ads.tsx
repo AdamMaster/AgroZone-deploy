@@ -64,10 +64,11 @@ const useFabVisibleOnScroll = () => {
 
 export const ContentAds = () => {
   const { ads, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useMyAds()
-  const { counts } = useMyAdsStatusCounts()
+  const { counts, isLoading: isLoadingCounts } = useMyAdsStatusCounts()
+  const [activeTab, setActiveTab] = useState('published')
   const isFabVisible = useFabVisibleOnScroll()
 
-  if (isLoading)
+  if (isLoading || isLoadingCounts)
     return (
       <div className='max-w-[800px]'>
         <Heading level={2} className='mb-6'>
@@ -107,6 +108,9 @@ export const ContentAds = () => {
     { value: 'suspended', label: 'Приостановленные', ads: suspendedAds, count: counts.SUSPENDED ?? 0 }
   ].filter(tab => tab.count > 0)
 
+  const selectedTab = tabs.find(tab => tab.value === activeTab) ?? tabs[0]
+  if (selectedTab && selectedTab.value !== activeTab) setActiveTab(selectedTab.value)
+
   if (!ads?.length) {
     return (
       <div className='flex flex-col items-center justify-center text-center'>
@@ -133,7 +137,7 @@ export const ContentAds = () => {
       <Heading level={2} className='mb-4'>
         Мои объявления
       </Heading>
-      <Tabs defaultValue='published'>
+      <Tabs value={selectedTab?.value ?? ''} onValueChange={setActiveTab}>
         {/* Подчёркивание активной вкладки выступает на 3px ниже списка
             (tabs.tsx, after:bottom-[-5px]). Из-за overflow-x-auto браузер
             считает overflow-y тоже auto и показывал крошечный вертикальный

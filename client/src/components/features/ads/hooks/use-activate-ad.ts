@@ -14,8 +14,8 @@ export function useActivateAd() {
     mutationKey: ['activate ad'],
     mutationFn: (id: string) => adsService.activate(id),
 
-    onSuccess(_data, id) {
-      toast.success('Объявление отправлено на модерацию')
+    onSuccess(data, id) {
+      toast.success(data.status === 'PUBLISHED' ? 'Объявление опубликовано' : 'Объявление отправлено на модерацию')
 
       queryClient.invalidateQueries({
         queryKey: ['my-ads']

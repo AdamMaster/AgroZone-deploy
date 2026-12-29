@@ -4,7 +4,10 @@ import dynamic from 'next/dynamic'
 import React from 'react'
 import type { DaDataAddress, DaDataSuggestion } from 'react-dadata'
 
+import { cn } from '@/lib/utils'
+
 import { FieldError } from './field'
+import { Label } from './label'
 
 import 'react-dadata/dist/react-dadata.css'
 
@@ -33,6 +36,7 @@ interface AddressValue {
 }
 
 interface AddressInputProps {
+  ref?: React.Ref<{ focus: () => void }>
   value: string
   error?: string
   label?: string
@@ -42,6 +46,7 @@ interface AddressInputProps {
 }
 
 export const AddressInput: React.FC<AddressInputProps> = ({
+  ref,
   value,
   error,
   label = 'Местоположение',
@@ -49,6 +54,21 @@ export const AddressInput: React.FC<AddressInputProps> = ({
   onChange
 }) => {
   const token = process.env.NEXT_PUBLIC_DADATA_KEY || ''
+  const container = React.useRef<HTMLDivElement>(null)
+
+  // DaData управляет ссылкой на input самостоятельно. Форму фокусируем через обёртку.
+  React.useImperativeHandle(
+    ref,
+    () => ({
+      focus() {
+        const field = container.current
+        if (!field) return
+        field.querySelector('input')?.focus({ preventScroll: true })
+        field.scrollIntoView({ block: 'center' })
+      }
+    }),
+    []
+  )
 
   const handleAddressChange = (suggestion: DaDataSuggestion<DaDataAddress> | undefined) => {
     if (!suggestion) {
@@ -87,23 +107,29 @@ export const AddressInput: React.FC<AddressInputProps> = ({
   const currentValue = value ? ({ value } as DaDataSuggestion<DaDataAddress>) : undefined
 
   return (
-    <div className='flex w-full flex-col gap-1.5'>
-      {label && <label className='text-sm font-medium dark:text-gray-300'>{label}</label>}
-
-      <div className={error ? '[&_input]:border-red-500' : ''}>
+    <div
+      ref={container}
+      className={cn('group/field-content relative flex flex-1 flex-col leading-snug', error && 'pb-5')}
+    >
+      {label && <Label>{label}</Label>}
+      <div>
         <AddressSuggestions
           token={token}
+          selectOnBlur={false}
           value={currentValue}
           inputProps={{
+            onChange: event => {
+              if (value && !event.currentTarget.value.trim()) handleAddressChange(undefined)
+            },
+            'aria-invalid': !!error,
             className:
-              'file:text-foreground disabled:bg-input/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-gray-50 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40  sm:h-12 h-11 w-full min-w-0 rounded-lg border bg-gray-50 px-4 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-gray-500 hover:bg-gray-100 focus-visible:border-[#5da500] focus-visible:bg-white focus-visible:outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:ring-3',
+              'file:text-foreground disabled:bg-input/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:bg-gray-50 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40  sm:h-12 h-11 w-full min-w-0 rounded-lg border bg-gray-50 px-4 py-1 text-base transition-colors outline-none file:inline-flex file:h-6 file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-gray-500 hover:bg-gray-100 focus-visible:border-[#5da500] focus-visible:aria-invalid:border-destructive focus-visible:bg-white focus-visible:outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50',
             placeholder
           }}
           onChange={handleAddressChange}
         />
       </div>
-
-      {error && <FieldError className='relative mt-1.5'>{error}</FieldError>}
+      {error && <FieldError>{error}</FieldError>}
     </div>
   )
 }

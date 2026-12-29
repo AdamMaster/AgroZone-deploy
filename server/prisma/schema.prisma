@@ -921,6 +921,7 @@ model Ad {
   // а не от последнего редактирования (см. AdsService.archive/activate/draft/publishDraft
   // и AdsArchivePurgeWorker).
   archivedAt DateTime? @map("archived_at")
+  restoreApproved Boolean @default(false) @map("restore_approved")
 
   // Время последнего платного "поднятия" объявления (см. AdBumpsService) —
   // null, если ни разу не поднимали. Используется вместо createdAt в

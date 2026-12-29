@@ -36,7 +36,7 @@ class AdsService {
   }
 
   async activate(id: string) {
-    const response = await api.patch(`${this.URL}/${id}/activate`)
+    const response = await api.patch<IAd>(`${this.URL}/${id}/activate`)
 
     return response
   }

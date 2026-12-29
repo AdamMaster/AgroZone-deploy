@@ -37,7 +37,7 @@ export const adDetailApi = {
   // Смена статуса владельцем. Ответ не читаем: после действия объявление и
   // списки перезапрашиваются целиком.
   archive: (id: string) => apiClient.patch<unknown>(`${path(id)}/archive`, undefined, { expectBody: false }),
-  activate: (id: string) => apiClient.patch<unknown>(`${path(id)}/activate`, undefined, { expectBody: false }),
+  activate: (id: string) => apiClient.patch<{ status: string }>(`${path(id)}/activate`),
   draft: (id: string) => apiClient.patch<unknown>(`${path(id)}/draft`, undefined, { expectBody: false }),
   republish: (id: string) => apiClient.patch<unknown>(`${path(id)}/republish`, undefined, { expectBody: false }),
   remove: (id: string) => apiClient.delete<unknown>(path(id), { expectBody: false })
