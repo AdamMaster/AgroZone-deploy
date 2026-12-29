@@ -23,7 +23,7 @@ import { AdStatusBadge } from './ad-status-badge'
 
 // Один и тот же вид кнопки «Ещё» для всех статусов объявления.
 const MENU_TRIGGER_CLASS_NAME =
-  'bg-background! hover:bg-muted! hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-input/50 flex w-10 items-center justify-center rounded-md border! dark:border-none dark:bg-neutral-50! dark:text-neutral-900!'
+  'bg-background! hover:bg-muted! hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-input/50 flex w-10 items-center justify-center rounded-lg border! dark:border-none dark:bg-neutral-50! dark:text-neutral-900!'
 
 interface AdMenuAction {
   key: string
