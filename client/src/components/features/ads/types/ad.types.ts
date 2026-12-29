@@ -65,6 +65,7 @@ export interface IAd {
   images: string[]
   status: 'DRAFT' | 'PENDING' | 'PUBLISHED' | 'REJECTED' | 'ARCHIVED' | 'EXPIRED' | 'SUSPENDED'
   expiresAt: Date | null
+  publicationTerm?: { text: string; urgent: boolean } | null
   publishedAt: Date | null
   lat: number
   lng: number

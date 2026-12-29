@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { PrismaService } from '@/prisma/prisma.service'
-import { FileService } from '@/file/file.service'
+import { purgeAdWithPhotos } from './purge-ad-with-photos'
 import { AdStatus } from '@/generated/prisma/client'
 
 // Физически удаляет объявления, лежащие в архиве (ARCHIVED) — вместе с их
@@ -27,27 +27,25 @@ import { AdStatus } from '@/generated/prisma/client'
 export class AdsArchivePurgeWorker {
   private readonly logger = new Logger(AdsArchivePurgeWorker.name)
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly fileService: FileService
-  ) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   @Cron('0 3 * * *') // каждый день в 3:00
   async purgeArchivedAds() {
     const selfArchiveCutoff = new Date()
     selfArchiveCutoff.setDate(selfArchiveCutoff.getDate() - 30)
 
+    const eligible = {
+      status: AdStatus.ARCHIVED,
+      OR: [
+        // Случай 1: аккаунт-владелец удалён — без задержки.
+        { user: { deletedAt: { not: null } } },
+        // Случай 2: живой аккаунт, объявление заархивировано 30+ дней назад.
+        { archivedAt: { lte: selfArchiveCutoff }, user: { deletedAt: null } }
+      ]
+    }
     const adsToPurge = await this.prisma.ad.findMany({
-      where: {
-        status: AdStatus.ARCHIVED,
-        OR: [
-          // Случай 1: аккаунт-владелец удалён — без задержки.
-          { user: { deletedAt: { not: null } } },
-          // Случай 2: живой аккаунт, объявление заархивировано 30+ дней назад.
-          { archivedAt: { lte: selfArchiveCutoff }, user: { deletedAt: null } }
-        ]
-      },
-      select: { id: true, images: true }
+      where: eligible,
+      select: { id: true, images: true, updatedAt: true }
     })
 
     if (!adsToPurge.length) {
@@ -58,17 +56,8 @@ export class AdsArchivePurgeWorker {
 
     for (const ad of adsToPurge) {
       try {
-        if (ad.images?.length) {
-          await Promise.all(ad.images.map(url => this.fileService.deleteFileByUrl(url)))
-        }
-
-        // Каскадом снесёт Favorite/AdReport/AdBump/AdServicePurchase этого
-        // объявления — это осознанно. Conversation НЕ каскадит (SetNull),
-        // переписка по объявлению переживает его удаление.
-        await this.prisma.ad.delete({ where: { id: ad.id } })
+        await purgeAdWithPhotos(this.prisma, ad, { ...eligible, updatedAt: ad.updatedAt })
       } catch (error) {
-        // Одно проблемное объявление (например, файл в S3 уже не найден) не
-        // должно останавливать очистку остальных — просто логируем и идём дальше.
         this.logger.error(`Не удалось удалить архивное объявление ${ad.id}`, error)
       }
     }

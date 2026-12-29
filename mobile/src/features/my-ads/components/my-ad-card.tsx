@@ -99,6 +99,11 @@ export const MyAdCard = memo(function MyAdCard({ ad, isOwnerPremium, onOpen, onE
             {formatPriceWithUnit(ad.price, ad.unit, ad.vatIncluded, ad.priceFrom)}
           </Text>
           {ad.address !== '' && <Text className='text-[13px] text-gray-500'>{ad.address}</Text>}
+          {ad.publicationTerm && (
+            <Text className={ad.publicationTerm.urgent ? 'text-[13px] text-orange-700' : 'text-[13px] text-gray-500'}>
+              {ad.publicationTerm.text}
+            </Text>
+          )}
         </View>
 
         {ad.status !== 'SUSPENDED' && (

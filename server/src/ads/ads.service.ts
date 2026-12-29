@@ -39,6 +39,7 @@ import { AdminSetAdCategoryDto } from './dto/admin-set-ad-category.dto'
 import { GeocodeService, GeoPoint } from './geocode.service'
 import { hasCoordinates } from './utils/has-coordinates.util'
 import { publicAdSql, publicAdWhere } from './utils/public-ad.util'
+import { publicationTerm } from './utils/publication-term.util'
 import { AD_PHOTO_REQUIRED } from './constants/ads.constants'
 import { getMissingPublishFields } from './utils/get-missing-publish-fields.util'
 import { adPricePatch, toStoredAdPrice } from './utils/ad-price.util'
@@ -761,7 +762,8 @@ export class AdsService {
 
     return ads.map(ad => ({
       ...ad,
-      isExpired: ad.expiresAt ? ad.expiresAt <= now : false
+      isExpired: ad.expiresAt ? ad.expiresAt <= now : false,
+      publicationTerm: ad.status === AdStatus.PUBLISHED ? publicationTerm(ad.expiresAt, now) : null
     }))
   }
 

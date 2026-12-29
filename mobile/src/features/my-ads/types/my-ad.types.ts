@@ -15,6 +15,7 @@ export interface MyAd {
   address: string
   images: string[]
   status: AdStatus
+  publicationTerm?: { text: string; urgent: boolean } | null
   // Причина отклонения модератором — только у REJECTED.
   rejectionReason?: string | null
   // Платные услуги и когда они заканчиваются.

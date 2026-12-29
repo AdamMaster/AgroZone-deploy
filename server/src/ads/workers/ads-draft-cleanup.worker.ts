@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 
+import { purgeAdWithPhotos } from './purge-ad-with-photos'
 import { FileService } from '@/file/file.service'
 import { AdStatus } from '@/generated/prisma/client'
 import { NotificationsService } from '@/notifications/notifications.service'
@@ -100,14 +101,7 @@ export class AdsDraftCleanupWorker {
     for (const draft of drafts) {
       try {
         // Повторная проверка в самом DELETE защищает от сохранения и отправки на модерацию.
-        await this.prisma.$transaction(async tx => {
-          const { count } = await tx.ad.deleteMany({
-            where: { ...expired, id: draft.id, images: { equals: draft.images } }
-          })
-          if (count === 1 && draft.images.length) {
-            await tx.draftPhotoDeletion.createMany({ data: [...new Set(draft.images)].map(url => ({ url })) })
-          }
-        })
+        await purgeAdWithPhotos(this.prisma, draft, expired)
       } catch (error) {
         this.logger.error(`Не удалось удалить старый черновик ${draft.id}`, error)
       }

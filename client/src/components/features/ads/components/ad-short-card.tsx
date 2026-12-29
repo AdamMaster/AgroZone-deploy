@@ -257,6 +257,11 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
               {formatPriceWithUnit(ad.price, ad.unit, ad.vatIncluded, ad.priceFrom)}
             </p>
             {ad.address && <p className='text-[13px] text-gray-500'>{ad.address}</p>}
+            {ad.publicationTerm && (
+              <p className={ad.publicationTerm.urgent ? 'text-[13px] text-orange-700' : 'text-[13px] text-gray-500'}>
+                {ad.publicationTerm.text}
+              </p>
+            )}
           </div>
 
           {!isSuspended && (

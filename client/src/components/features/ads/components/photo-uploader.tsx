@@ -27,6 +27,8 @@ import { FieldError, Label } from '@/components/ui'
 
 import { compressImage } from '@/shared/utils'
 
+import { cn } from '@/lib/utils'
+
 import { IMAGE_COMPRESSION, MAX_IMAGE_SIZE } from '../constants/ads.constants'
 import { TypeCreateAdSchema } from '../schemes'
 
@@ -91,7 +93,10 @@ const SortablePhotoTile = ({ id, url, onRemove }: SortablePhotoTileProps) => {
 }
 
 export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessingChange }: PhotoUploaderProps) => {
-  const { field: { value, ref: addPhotoRef, onChange }, fieldState } = useController<TypeCreateAdSchema, 'images'>({
+  const {
+    field: { value, ref: addPhotoRef, onChange },
+    fieldState
+  } = useController<TypeCreateAdSchema, 'images'>({
     name,
     control
   })
@@ -218,50 +223,55 @@ export const PhotoUploader = ({ control, name, maxFiles, isPremium, onProcessing
   }
 
   return (
-    <div>
+    <div className='relative'>
       <Label className='flex flex-col items-start sm:block'>
         Фотографии{' '}
         <span className='text-xs font-normal text-gray-500 sm:text-sm'>
           (Объявления с фотографиями получают больше просмотров и откликов. Перетащите, чтобы изменить порядок.)
         </span>
       </Label>
-      {fieldState.error && <FieldError id="ad-photo-error" errors={[fieldState.error]} />}
-      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
-        <SortableContext items={items.map(i => i.id)} strategy={rectSortingStrategy}>
-          <div className='grid grid-cols-3 gap-1 sm:grid-cols-4 sm:gap-2 md:grid-cols-5 md:gap-4'>
-            {items.map(({ id, url }, index) => (
-              <SortablePhotoTile key={id} id={id} url={url} onRemove={() => removeFile(index)} />
-            ))}
+      <div className={cn('relative', fieldState.invalid && 'pb-5')}>
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
+          <SortableContext items={items.map(i => i.id)} strategy={rectSortingStrategy}>
+            <div className='grid grid-cols-3 gap-1 sm:grid-cols-4 sm:gap-2 md:grid-cols-5 md:gap-4'>
+              {items.map(({ id, url }, index) => (
+                <SortablePhotoTile key={id} id={id} url={url} onRemove={() => removeFile(index)} />
+              ))}
 
-            {currentFiles.length < maxFiles && (
-              <button
-                ref={addPhotoRef}
-                aria-describedby={fieldState.invalid ? 'ad-photo-error' : undefined}
-                type='button'
-                onClick={() => inputRef.current?.click()}
-                disabled={isProcessing}
-                aria-label={isProcessing ? 'Обрабатываем фото' : 'Добавить фото'}
-                className='hover:border-primary flex aspect-square flex-col items-center justify-center rounded-lg border-2 border-dashed text-sm text-gray-500 transition-colors disabled:cursor-wait disabled:hover:border-current'
-              >
-                {isProcessing ? (
-                  <Loader2 className='animate-spin text-gray-900' />
-                ) : (
-                  <ImagePlus className='text-gray-900' />
-                )}
-              </button>
-            )}
+              {currentFiles.length < maxFiles && (
+                <button
+                  ref={addPhotoRef}
+                  aria-describedby={fieldState.invalid ? 'ad-photo-error' : undefined}
+                  type='button'
+                  onClick={() => inputRef.current?.click()}
+                  disabled={isProcessing}
+                  aria-label={isProcessing ? 'Обрабатываем фото' : 'Добавить фото'}
+                  className={cn(
+                    'hover:border-primary flex aspect-square flex-col items-center justify-center rounded-lg border-2 border-dashed text-sm text-gray-500 transition-colors disabled:cursor-wait disabled:hover:border-current',
+                    fieldState.invalid && 'border-red-500'
+                  )}
+                >
+                  {isProcessing ? (
+                    <Loader2 className='animate-spin text-gray-900' />
+                  ) : (
+                    <ImagePlus className='text-gray-900' />
+                  )}
+                </button>
+              )}
 
-            <input
-              ref={inputRef}
-              type='file'
-              multiple
-              accept='image/*'
-              className='hidden'
-              onChange={handleFileChange}
-            />
-          </div>
-        </SortableContext>
-      </DndContext>
+              <input
+                ref={inputRef}
+                type='file'
+                multiple
+                accept='image/*'
+                className='hidden'
+                onChange={handleFileChange}
+              />
+            </div>
+          </SortableContext>
+        </DndContext>
+        {fieldState.error && <FieldError id='ad-photo-error' errors={[fieldState.error]} />}
+      </div>
       {!isPremium && isLimitReached && (
         <div className='mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800'>
           Вы достигли лимита в {maxFiles} фото. Приобретите
