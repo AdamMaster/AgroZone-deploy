@@ -1,3 +1,4 @@
+import { expirySubject, expiryBody } from '../utils/expiry-message.util'
 import { Injectable, Logger } from '@nestjs/common'
 import { Cron } from '@nestjs/schedule'
 import { PrismaService } from '@/prisma/prisma.service'
@@ -78,16 +79,15 @@ export class AdsExpirationWorker {
         const claimed = await this.prisma.ad.updateMany({ where, data: { [key]: retryAt } })
         if (!claimed.count) continue
         if (ad.user && !ad.user.deletedAt) {
+          const deadline = warning ? ad.expiresAt : null
           if (email && ad.user.email) {
-            await this.mail.sendAdExpiredEmail(ad.user.email, ad.id, ad.title, warning ? ad.expiresAt : null)
+            await this.mail.sendAdExpiredEmail(ad.user.email, ad.id, ad.title, deadline)
           } else if (!email) {
             await this.push.sendToUser(
               ad.userId,
               {
-                title: warning ? 'Срок размещения скоро закончится' : 'Объявление снято с публикации',
-                body: warning
-                  ? `До окончания размещения «${ad.title}» осталось не более трёх дней.`
-                  : `Срок размещения «${ad.title}» закончился. Опубликуйте объявление снова.`,
+                title: expirySubject(deadline),
+                body: `${expiryBody(deadline)}\n${ad.title}`,
                 channel: 'events',
                 link: `/ads/${ad.id}/my`
               },
