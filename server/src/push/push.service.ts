@@ -50,7 +50,7 @@ export class PushService {
   async sendToUser(
     userId: string,
     payload: PushNotificationPayload,
-    { followUp = false }: SendToUserOptions = {}
+    { followUp = false, retryOnFailure = false }: SendToUserOptions = {}
   ): Promise<void> {
     try {
       const allDevices = await this.prisma.pushDevice.findMany({
@@ -78,7 +78,9 @@ export class PushService {
       if (staleIds.length > 0) {
         await this.prisma.pushDevice.deleteMany({ where: { id: { in: staleIds } } })
       }
+      if (retryOnFailure && results.some(({ result }) => result === 'failed')) throw new Error('Push delivery failed')
     } catch (error) {
+      if (retryOnFailure) throw error
       this.logger.error(`Не удалось отправить push пользователю ${userId}: ${(error as Error).message}`)
     }
   }

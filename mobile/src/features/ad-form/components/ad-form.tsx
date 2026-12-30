@@ -97,6 +97,7 @@ export function AdForm(props: AdFormProps) {
   const router = useRouter()
   const { top } = useSafeAreaInsets()
   const ad = props.mode === 'edit' ? props.ad : null
+  const [galleryVersion] = useState(ad?.galleryVersion)
   const isEdit = !!ad
   const isDraft = ad?.status === 'DRAFT'
   // Сохранение опубликованного и отклонённого объявления само отправляет его
@@ -197,8 +198,8 @@ export function AdForm(props: AdFormProps) {
     return () => subscription.remove()
   }, [goBack])
 
-  const toBody = (values: AdFormFields, photosField: NewPhotosField, withExistingImages: boolean) =>
-    buildAdFormData(
+  const toBody = (values: AdFormFields, photosField: NewPhotosField, withExistingImages: boolean) => {
+    const body = buildAdFormData(
       values,
       normalizeFeatureUnits(
         values.categoryFeatures,
@@ -208,6 +209,10 @@ export function AdForm(props: AdFormProps) {
       photosField,
       withExistingImages
     )
+
+    if (galleryVersion) body.append('galleryVersion', galleryVersion)
+    return body
+  }
 
   const showInvalid = () => toast.error('Проверьте поля объявления — некоторые заполнены неверно')
 

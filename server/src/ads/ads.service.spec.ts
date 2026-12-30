@@ -30,6 +30,8 @@ describe('AdsService', () => {
   let service: AdsService
   const createPrismaMock = () => ({
     userPhone: { findMany: jest.fn().mockResolvedValue([{ phone: '79991234567', isPrimary: true }]) },
+    $transaction: jest.fn(),
+    draftPhotoDeletion: { createMany: jest.fn() },
     $queryRaw: jest.fn(),
     ad: {
       findUnique: jest.fn(),
@@ -63,6 +65,7 @@ describe('AdsService', () => {
 
   beforeEach(async () => {
     prisma = createPrismaMock()
+    prisma.$transaction.mockImplementation((fn: (tx: typeof prisma) => Promise<unknown>) => fn(prisma))
 
     fileService = {
       uploadAdPhoto: jest.fn(),
@@ -175,7 +178,7 @@ describe('AdsService', () => {
 
       expect(prisma.ad.update).toHaveBeenCalledWith({
         where: { id: 'ad-1' },
-        data: { expiresAt: new Date('2020-01-01T00:00:00.000Z'), status: 'EXPIRED' }
+        data: { expiresAt: new Date('2020-01-01T00:00:00.000Z'), status: 'EXPIRED', expiryEmailDueAt: expect.any(Date), expiryPushDueAt: expect.any(Date) }
       })
     })
 
@@ -361,6 +364,7 @@ describe('AdsService', () => {
     }
 
     beforeEach(() => {
+      prisma.ad.delete.mockResolvedValue(existingAd)
       prisma.ad.findFirst.mockResolvedValue(existingAd)
       prisma.ad.update.mockImplementation(({ data }: any) => Promise.resolve({ id: 'ad-1', ...data }))
       prisma.ad.create.mockImplementation(({ data }: any) => Promise.resolve({ id: 'ad-new', ...data }))
@@ -400,8 +404,8 @@ describe('AdsService', () => {
           order.push('db')
           return Promise.resolve({ id: 'ad-1' })
         })
-        fileService.deleteFileByUrl.mockImplementation(() => {
-          order.push('s3-delete')
+        prisma.draftPhotoDeletion.createMany.mockImplementation(() => {
+          order.push('queue')
           return Promise.resolve()
         })
 
@@ -410,9 +414,9 @@ describe('AdsService', () => {
         expect(prisma.ad.update).toHaveBeenCalledWith(
           expect.objectContaining({ data: expect.objectContaining({ images: [OLD_A] }) })
         )
-        expect(fileService.deleteFileByUrl).toHaveBeenCalledTimes(1)
-        expect(fileService.deleteFileByUrl).toHaveBeenCalledWith(OLD_B)
-        expect(order).toEqual(['db', 's3-delete'])
+        expect(fileService.deleteFileByUrl).not.toHaveBeenCalled()
+        expect(prisma.draftPhotoDeletion.createMany).toHaveBeenCalledWith({ data: [{ url: OLD_B }] })
+        expect(order).toEqual(['db', 'queue'])
       })
 
       describe('точка на карте', () => {
@@ -499,9 +503,18 @@ describe('AdsService', () => {
         expect(prisma.ad.update).toHaveBeenCalledWith(
           expect.objectContaining({ data: expect.objectContaining({ images: [OLD_A] }) })
         )
-        expect(fileService.deleteFileByUrl).toHaveBeenCalledTimes(1)
-        expect(fileService.deleteFileByUrl).toHaveBeenCalledWith(OLD_B)
+        expect(fileService.deleteFileByUrl).not.toHaveBeenCalled()
+        expect(prisma.draftPhotoDeletion.createMany).toHaveBeenCalledWith({ data: [{ url: OLD_B }] })
         expect(fileService.deleteFileByUrl).not.toHaveBeenCalledWith(foreign)
+      })
+
+      it('при конфликте галерей удаляет только новую загрузку и не ставит старые фото в очередь', async () => {
+        prisma.ad.update.mockRejectedValueOnce(
+          new Prisma.PrismaClientKnownRequestError('Conflict', { code: 'P2025', clientVersion: 'test' })
+        )
+        await expect(service.update('ad-1', { existingImages: [] }, 'user-1', [file])).rejects.toThrow(ConflictException)
+        expect(prisma.draftPhotoDeletion.createMany).not.toHaveBeenCalled()
+        expect(fileService.deleteFileByUrl).toHaveBeenCalledWith(NEW_URL)
       })
 
       it('сбой удаления из S3 не ломает уже сохранённое объявление', async () => {
@@ -655,7 +668,7 @@ describe('AdsService', () => {
         expect(prisma.ad.update).toHaveBeenCalledWith(
           expect.objectContaining({ data: expect.objectContaining({ images: [OLD_B] }) })
         )
-        expect(fileService.deleteFileByUrl).toHaveBeenCalledWith(OLD_A)
+        expect(prisma.draftPhotoDeletion.createMany).toHaveBeenCalledWith({ data: [{ url: OLD_A }] })
       })
 
       it('при сбое создания черновика удаляет загруженные файлы', async () => {
@@ -797,7 +810,7 @@ describe('AdsService', () => {
           await service.saveDraft('user-1', minimal, [], 'ad-1')
 
           expect(prisma.ad.update).toHaveBeenLastCalledWith({
-            where: { id: 'ad-1' },
+            where: { id: 'ad-1', images: { equals: existingAd.images } },
             data: expect.objectContaining({ price: null, region: null, description: '', address: '' })
           })
         })
@@ -995,10 +1008,10 @@ describe('AdsService', () => {
         const order: string[] = []
         prisma.ad.delete.mockImplementation(() => {
           order.push('db')
-          return Promise.resolve({})
+          return Promise.resolve(existingAd)
         })
-        fileService.deleteFileByUrl.mockImplementation((url: string) => {
-          order.push(url)
+        prisma.draftPhotoDeletion.createMany.mockImplementation(({ data }: { data: { url: string }[] }) => {
+          order.push(...data.map(item => item.url))
           return Promise.resolve()
         })
 
@@ -1027,7 +1040,7 @@ describe('AdsService', () => {
         await expect(service.removeByAdmin('ad-1')).resolves.toEqual({ success: true })
 
         expect(prisma.ad.delete).toHaveBeenCalledWith({ where: { id: 'ad-1' } })
-        expect(fileService.deleteFileByUrl).toHaveBeenCalledTimes(2)
+        expect(prisma.draftPhotoDeletion.createMany).toHaveBeenCalledWith({ data: [{ url: OLD_A }, { url: OLD_B }] })
       })
 
       it.each([['adBump'], ['adServicePurchase']])(
@@ -1322,6 +1335,7 @@ describe('AdsService', () => {
 
   describe('findOneForOwner', () => {
     const rawAd = {
+      images: ['a.jpg', 'b.jpg'],
       id: 'ad-1',
       userId: 'user-1',
       status: 'ARCHIVED',
@@ -1329,6 +1343,18 @@ describe('AdsService', () => {
       category: { id: 'cat-1' },
       user: { id: 'user-1', displayName: 'Адам', premiumUntil: null, _count: { ads: 3 } }
     }
+
+    it('блокирует сохранение из старой вкладки после изменения порядка фото', async () => {
+      prisma.ad.findFirst.mockResolvedValue(rawAd)
+      const { galleryVersion } = await service.findOneForOwner('ad-1', 'user-1')
+      prisma.ad.findFirst.mockResolvedValue({ ...rawAd, images: ['b.jpg', 'a.jpg'] })
+      await expect(service.update('ad-1', { galleryVersion, price: 99 }, 'user-1')).rejects.toThrow(ConflictException)
+      await expect(
+        service.saveDraft('user-1', { title: 'Тест', categoryId: 'cat-1', galleryVersion }, [], 'ad-1')
+      ).rejects.toThrow(ConflictException)
+      expect(prisma.ad.update).not.toHaveBeenCalled()
+      expect(prisma.draftPhotoDeletion.createMany).not.toHaveBeenCalled()
+    })
 
     it('отдаёт объявление владельца в любом статусе вместе с продавцом и плоским adsCount', async () => {
       prisma.ad.findFirst.mockResolvedValue(rawAd)

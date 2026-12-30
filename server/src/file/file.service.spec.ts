@@ -1,3 +1,4 @@
+import { PrismaService } from '@/prisma/prisma.service'
 import { BadRequestException } from '@nestjs/common'
 import sharp from 'sharp'
 import { FileService } from './file.service'
@@ -29,15 +30,19 @@ const multerFile = (buffer: Buffer, originalname: string, mimetype: string) =>
 
 describe('FileService', () => {
   let service: FileService
+  const schedule = jest.fn()
 
   beforeEach(() => {
     mockSend.mockReset()
     mockSend.mockResolvedValue({})
 
-    service = new FileService({
-      get: (key: string) => config[key],
-      getOrThrow: (key: string) => config[key]
-    } as any)
+    service = new FileService(
+      {
+        get: (key: string) => config[key],
+        getOrThrow: (key: string) => config[key]
+      } as any,
+      { draftPhotoDeletion: { create: schedule } } as unknown as PrismaService
+    )
   })
 
   const sentCommand = () => mockSend.mock.calls[0][0].input
@@ -128,6 +133,14 @@ describe('FileService', () => {
 
     const commands = (type: string) =>
       mockSend.mock.calls.map(([command]) => command).filter(command => command.type === type)
+
+    it('не начинает загрузку без задания на проверку фото', async () => {
+      schedule.mockRejectedValueOnce(new Error('queue unavailable'))
+      await expect(service.uploadAdPhoto(multerFile(await photo(), 'field.jpg', 'image/jpeg'))).rejects.toThrow(
+        'queue unavailable'
+      )
+      expect(mockSend).not.toHaveBeenCalled()
+    })
 
     it('uploadAdPhoto кладёт оригинал JPEG и WebP-копии рядом с ним', async () => {
       const result = await service.uploadAdPhoto(multerFile(await photo(), 'field.jpg', 'image/jpeg'))

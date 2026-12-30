@@ -1,3 +1,4 @@
+import { Matches } from 'class-validator'
 import { OptionalAdPrice } from './optional-ad-price'
 import { OptionalPriceFrom } from './optional-price-from'
 import { OptionalVat } from './optional-vat'
@@ -8,6 +9,10 @@ import { IsPhoneNumberString } from '@/libs/common/decorators/is-phone-number-st
 import { PriceUnit, Prisma } from '@/generated/prisma/client'
 
 export class UpdateAdDto {
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  galleryVersion?: string
+
   @IsOptional()
   @IsString()
   @IsNotEmpty()

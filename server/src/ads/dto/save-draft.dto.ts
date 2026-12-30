@@ -1,3 +1,4 @@
+import { Matches } from 'class-validator'
 import { OmitType, PartialType } from '@nestjs/mapped-types'
 import { Transform } from 'class-transformer'
 import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator'
@@ -13,6 +14,10 @@ const toOptionalNumber = ({ value }: { value: unknown }) =>
 // дозаполнить потом. Полноту проверяет публикация (см.
 // getMissingPublishFields), а не сохранение.
 export class SaveDraftDto extends PartialType(OmitType(CreateAdDto, ['title', 'categoryId', 'lat', 'lng'] as const)) {
+  @IsOptional()
+  @Matches(/^[a-f0-9]{64}$/)
+  galleryVersion?: string
+
   @IsString()
   @IsNotEmpty()
   title!: string

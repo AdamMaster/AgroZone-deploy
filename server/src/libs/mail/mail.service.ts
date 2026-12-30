@@ -8,7 +8,7 @@ import { TwoFactorAuthTemplate } from './templates/two-factor-auth.tamplate'
 import { EmailChangeTemplate } from './templates/email-change.tamplate'
 import { AdRejectedTemplate } from './templates/ad-rejected.template'
 import { NewMessageTemplate } from './templates/new-message.template'
-import { DraftsExpiringTemplate } from './templates/drafts-expiring.template'
+import { AdExpiredTemplate } from './templates/ad-expired.template'
 import { SupportMessageTemplate } from './templates/support-message.template'
 import { PasswordChangedByAdminTemplate } from './templates/password-changed-by-admin.template'
 import { EmailChangedByAdminTemplate } from './templates/email-changed-by-admin.template'
@@ -73,20 +73,11 @@ export class MailService {
     return this.sendMail(email, `Объявление «${adTitle}» отклонено`, html)
   }
 
-  // Предупреждение о скором удалении неиспользуемых черновиков (см.
-  // NotificationsService.notifyDraftsExpiring). Одно письмо на всех черновиков
-  // владельца, а не по письму на каждый.
-  async sendDraftsExpiringEmail(email: string, drafts: Array<{ id: string; title: string }>, timeLeft: string) {
+  async sendAdExpiredEmail(email: string, adId: string, adTitle: string, warning = false) {
     const domain = this.configService.getOrThrow<string>('ALLOWED_ORIGIN')
-    const html = await render(DraftsExpiringTemplate({ domain, drafts, timeLeft }))
-
-    return this.sendMail(email, 'Черновики объявлений скоро удалятся', html)
+    const html = await render(AdExpiredTemplate({ domain, adId, adTitle, warning }))
+    return this.sendMail(email, warning ? 'Срок размещения скоро закончится' : 'Объявление снято с публикации', html)
   }
-
-  // Письмо о новом сообщении в диалоге по объявлению (см.
-  // NotificationsService.notifyNewMessageByEmail). Письмо необязательно (у
-  // пользователя может не быть email, см. вызывающий код), падать из-за
-  // него отправка сообщения не должна.
   async sendNewMessageEmail(
     email: string,
     conversationId: string,

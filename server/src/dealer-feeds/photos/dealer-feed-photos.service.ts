@@ -73,23 +73,6 @@ export class DealerFeedPhotosService {
     return { images, sourceMap, failedUrls }
   }
 
-  // Ссылки, которые были в предыдущей версии позиции, но не встретились в
-  // новом sourceMap этой синхронизации — их файлы в S3 больше ничем не
-  // используются, можно удалить, чтобы не копить мусор в бакете.
-  async deleteOrphaned(previousSourceMap: Record<string, string> | null, newSourceMap: Record<string, string>) {
-    if (!previousSourceMap) return
-
-    const stillUsed = new Set(Object.values(newSourceMap))
-
-    for (const uploadedUrl of Object.values(previousSourceMap)) {
-      if (!stillUsed.has(uploadedUrl)) {
-        await this.fileService.deleteFileByUrl(uploadedUrl).catch(error => {
-          this.logger.warn(`Не удалось удалить неиспользуемое фото фида ${uploadedUrl}: ${(error as Error).message}`)
-        })
-      }
-    }
-  }
-
   private async downloadAndUpload(sourceUrl: string): Promise<string | null> {
     let resource: Awaited<ReturnType<typeof downloadPublicResource>>
     try {

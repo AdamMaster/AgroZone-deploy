@@ -1,4 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common'
+import { AD_ARCHIVE_RETENTION_DAYS, ARCHIVE_CLEANUP_MINUTE } from '../constants/ads.constants'
 import { Cron } from '@nestjs/schedule'
 import { PrismaService } from '@/prisma/prisma.service'
 import { purgeAdWithPhotos } from './purge-ad-with-photos'
@@ -29,10 +30,10 @@ export class AdsArchivePurgeWorker {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  @Cron('0 3 * * *') // каждый день в 3:00
+  @Cron(`${ARCHIVE_CLEANUP_MINUTE} 3 * * *`) // каждый день в 3:00
   async purgeArchivedAds() {
     const selfArchiveCutoff = new Date()
-    selfArchiveCutoff.setDate(selfArchiveCutoff.getDate() - 30)
+    selfArchiveCutoff.setDate(selfArchiveCutoff.getDate() - AD_ARCHIVE_RETENTION_DAYS)
 
     const eligible = {
       status: AdStatus.ARCHIVED,

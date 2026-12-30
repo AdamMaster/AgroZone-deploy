@@ -921,6 +921,11 @@ model Ad {
 
   rejectionReason String?   @map("rejection_reason")
   expiresAt       DateTime? @map("expires_at")
+  expiryEmailDueAt DateTime? @map("expiry_email_due_at")
+  expiryPushDueAt DateTime? @map("expiry_push_due_at")
+  warningEmailDueAt DateTime? @map("warning_email_due_at")
+  warningPushDueAt DateTime? @map("warning_push_due_at")
+  warningForExpiry DateTime? @map("warning_for_expiry")
   publishedAt     DateTime? @map("published_at")
 
   // Когда объявление в последний раз ушло в статус ARCHIVED — null, если

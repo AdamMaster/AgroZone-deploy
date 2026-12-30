@@ -1,5 +1,6 @@
 'use client'
 
+import { useState } from 'react'
 import { notFound, useRouter } from 'next/navigation'
 
 import { Loading } from '@/components/ui'
@@ -20,7 +21,10 @@ interface AdEditProps {
 }
 
 export const AdEdit = ({ id, categories }: AdEditProps) => {
-  const { ad, isLoading: isLoadingAd } = useMyAd(id)
+  const { ad: loadedAd, isLoading: isLoadingAd } = useMyAd(id)
+  const [snapshot, setSnapshot] = useState(loadedAd)
+  if (loadedAd && snapshot?.id !== loadedAd.id) setSnapshot(loadedAd)
+  const ad = snapshot ?? loadedAd
   const { updateAd, isLoadingUpdate } = useUpdateAd(id)
   const { updateAndPublishAd, isLoadingUpdateAndPublish } = useUpdateAndPublishAd(id)
   const { saveDraft, isLoadingSaveDraft } = useSaveDraft(id)
@@ -62,6 +66,7 @@ export const AdEdit = ({ id, categories }: AdEditProps) => {
 
   const buildUpdateFormData = (values: TypeCreateAdSchema) => {
     const formData = buildAdFormData(values)
+    if (ad.galleryVersion) formData.append('galleryVersion', ad.galleryVersion)
 
     appendImageFields(formData, values.images ?? [], 'images')
     return formData
@@ -84,6 +89,7 @@ export const AdEdit = ({ id, categories }: AdEditProps) => {
   // `existingImages ?? ad.images`).
   const onSaveDraftSubmit = (values: Partial<TypeCreateAdSchema>) => {
     const formData = buildAdFormData(values)
+    if (ad.galleryVersion) formData.append('galleryVersion', ad.galleryVersion)
 
     if (values.images !== undefined) {
       appendImageFields(formData, values.images, 'files')

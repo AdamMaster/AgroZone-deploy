@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { randomUUID } from 'node:crypto'
 import { Prisma, AdImportSource } from '@/generated/prisma/client'
 import { PrismaService } from '@/prisma/prisma.service'
+import { enqueuePhotoDeletion } from '../workers/purge-ad-with-photos'
 import { AdsService } from '../ads.service'
 import { EditImportDto, ImportPhotosDto, MAX_BATCH_ROWS, SelectRowsDto } from './ad-import.dto'
 import { checkPayload, readImportRow } from './import-payload'
@@ -79,13 +80,13 @@ export class AdImportService {
   }
 
   async remove(target: Target, revision: number) {
-    const removed = await this.prisma.$transaction(async tx => {
+    await this.prisma.$transaction(async tx => {
       await this.claim(tx, target, revision)
       const photos = await this.draftPhotos(tx, target.id)
       await tx.adImport.delete({ where: target })
-      return photos
+      await enqueuePhotoDeletion(tx, photos)
     })
-    await this.ads.deleteImagesQuietly(removed)
+
     return { id: target.id }
   }
 
@@ -112,7 +113,7 @@ export class AdImportService {
     const limit = await this.ads.photoLimit(target.userId)
     if (kept.length + files.length > limit)
       throw new BadRequestException('На одно объявление доступно до ' + limit + ' фото')
-    return this.ads.saveWithImages(row.images, kept, files, images =>
+    return this.ads.saveWithImages(row.images, kept, files, (images, removed) =>
       this.prisma.$transaction(async tx => {
         await this.claim(tx, target, revision)
         const saved = await tx.adImportRow.updateMany({
@@ -120,6 +121,7 @@ export class AdImportService {
           data: { images }
         })
         if (!saved.count) throw stale()
+        await enqueuePhotoDeletion(tx, removed)
         return { images, revision: revision + 1 }
       })
     )
@@ -144,7 +146,7 @@ export class AdImportService {
       throw new BadRequestException('Укажите изменения без повторяющихся строк')
     for (const row of rows) checkPayload(row.payload)
     try {
-      const removed = await this.prisma.$transaction(async tx => {
+      await this.prisma.$transaction(async tx => {
         await this.claim(tx, target, revision)
         const existing = await tx.adImportRow.findMany({
           where: { importId: target.id },
@@ -172,9 +174,9 @@ export class AdImportService {
           await tx.adImportRow.createMany({
             data: added.map(({ id, position, payload }) => ({ id, position, payload, importId: target.id }))
           })
-        return photos
+        await enqueuePhotoDeletion(tx, photos)
       })
-      if (removed.length) await this.ads.deleteImagesQuietly(removed)
+
       return { revision: revision + 1 }
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') throw stale()

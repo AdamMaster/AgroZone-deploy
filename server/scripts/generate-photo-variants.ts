@@ -80,9 +80,9 @@ async function run() {
   const args = process.argv.slice(2)
   const concurrency = parseConcurrency(args)
   const force = parseForce(args)
-  const fileService = new FileService(envConfig as never)
   const pool = new Pool({ connectionString: requireEnv('POSTGRES_URI') })
   const prisma = new PrismaClient({ adapter: new PrismaPg(pool) })
+  const fileService = new FileService(envConfig as never, prisma)
   const stats = { created: 0, exists: 0, skipped: 0, failed: 0 }
   const failures: string[] = []
 

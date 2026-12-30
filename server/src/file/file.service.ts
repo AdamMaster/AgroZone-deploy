@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common'
+import { PrismaService } from '@/prisma/prisma.service'
+import { BadRequestException, Inject, Injectable, InternalServerErrorException, Logger } from '@nestjs/common'
 import { ConfigService } from '@nestjs/config'
 import {
   S3Client,
@@ -41,7 +42,10 @@ export class FileService {
   private readonly logger = new Logger(FileService.name)
   private s3Client: S3Client
 
-  constructor(private readonly configService: ConfigService) {
+  constructor(
+    private readonly configService: ConfigService,
+    @Inject(PrismaService) private readonly prisma: Pick<PrismaService, 'draftPhotoDeletion'>
+  ) {
     this.s3Client = new S3Client({
       endpoint: this.configService.getOrThrow<string>('S3_ENDPOINT'),
       region: this.configService.get<string>('S3_REGION') || 'ru-1',
@@ -120,6 +124,13 @@ export class FileService {
       createPhotoVariants(processed.buffer, PHOTO_VARIANT_SIZES),
       createPhotoCard(processed.buffer)
     ])
+
+    // При аварийной остановке между загрузкой и записью объявления проверим файл позже.
+    if (folder === 'ads') {
+      await this.prisma.draftPhotoDeletion.create({
+        data: { url: this.toUploadResult(key).url, dueAt: new Date(Date.now() + 60 * 60_000) }
+      })
+    }
 
     const uploads = [
       { key, body: processed.buffer, contentType: processed.mimetype },

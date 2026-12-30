@@ -9,6 +9,7 @@ export type AdFormPhoto = { kind: 'remote'; id: string; url: string } | { kind: 
 // Объявление для редактирования — GET /ads/my/:id: владельцу сервер
 // отдаёт ещё и точку, место и телефон.
 export interface EditableAd extends AdDetail {
+  galleryVersion?: string
   lat: number
   lng: number
   region: string | null

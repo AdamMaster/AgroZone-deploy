@@ -18,11 +18,12 @@ export const AD_ADDRESS_MIN_LENGTH = 5
 
 // Черновики. Лимит защищает от бесконечного накопления (у каждого до 15 фото в
 // S3). Черновик, который не меняли AD_DRAFT_RETENTION_DAYS дней, удаляет ночная
-// чистка (AdsDraftCleanupWorker), а за AD_DRAFT_EXPIRY_WARNING_DAYS дней до
-// этого владельцу уходит предупреждение.
+// чистка (AdsDraftCleanupWorker).
 export const AD_DRAFT_LIMIT = 20
 export const AD_DRAFT_RETENTION_DAYS = 30
-export const AD_DRAFT_EXPIRY_WARNING_DAYS = 3
+export const AD_ARCHIVE_RETENTION_DAYS = 30
+export const DRAFT_CLEANUP_MINUTE = 30
+export const ARCHIVE_CLEANUP_MINUTE = 0
 
 // Сохранение черновика (запрос с фото): лимит на аккаунт в минуту.
 export const AD_DRAFT_THROTTLE = { default: { limit: 15, ttl: 60 * 1000 } }

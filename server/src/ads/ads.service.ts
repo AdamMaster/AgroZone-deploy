@@ -39,14 +39,15 @@ import { AdminSetAdCategoryDto } from './dto/admin-set-ad-category.dto'
 import { GeocodeService, GeoPoint } from './geocode.service'
 import { hasCoordinates } from './utils/has-coordinates.util'
 import { publicAdSql, publicAdWhere } from './utils/public-ad.util'
-import { publicationTerm } from './utils/publication-term.util'
+import { ownerAdTerm } from './utils/publication-term.util'
+import { enqueuePhotoDeletion } from './workers/purge-ad-with-photos'
 import { AD_PHOTO_REQUIRED } from './constants/ads.constants'
 import { getMissingPublishFields } from './utils/get-missing-publish-fields.util'
 import { adPricePatch, toStoredAdPrice } from './utils/ad-price.util'
 import { numericFeatureFilter } from './utils/numeric-feature-filter.util'
 import { reconcileCategoryFeatures } from './utils/reconcile-category-features.util'
 import { CategoriesService } from '@/categories/categories.service'
-import { randomBytes } from 'crypto'
+import { createHash, randomBytes } from 'crypto'
 import { isDeepStrictEqual } from 'node:util'
 import slugify from 'slugify'
 import { UserService } from '@/user/user.service'
@@ -763,7 +764,7 @@ export class AdsService {
     return ads.map(ad => ({
       ...ad,
       isExpired: ad.expiresAt ? ad.expiresAt <= now : false,
-      publicationTerm: ad.status === AdStatus.PUBLISHED ? publicationTerm(ad.expiresAt, now) : null
+      publicationTerm: ownerAdTerm(ad, now)
     }))
   }
 
@@ -1242,7 +1243,11 @@ export class AdsService {
 
     const { user, ...rest } = ad
 
-    return { ...rest, user: user ? await this.toPublicSeller(user) : null }
+    return {
+      ...rest,
+      galleryVersion: this.galleryVersion(ad.images),
+      user: user ? await this.toPublicSeller(user) : null
+    }
   }
 
   private async getUserAdOrThrow(id: string, userId: string) {
@@ -1371,7 +1376,7 @@ export class AdsService {
     currentImages: string[],
     keepImages: string[] | undefined,
     newFiles: Express.Multer.File[] | undefined,
-    write: (images: string[]) => Promise<T>
+    write: (images: string[], removed: string[]) => Promise<T>
   ): Promise<T> {
     const kept = this.keptImages(currentImages, keepImages)
     const removed = currentImages.filter(url => !kept.includes(url))
@@ -1380,16 +1385,39 @@ export class AdsService {
     let result: T
 
     try {
-      result = await write([...kept, ...uploaded])
+      result = await write([...kept, ...uploaded], removed)
     } catch (error) {
       await this.deleteImagesQuietly(uploaded)
 
       throw error
     }
 
-    await this.deleteImagesQuietly(removed)
-
     return result
+  }
+
+  private galleryVersion(images: string[]) {
+    return createHash('sha256').update(JSON.stringify(images)).digest('hex')
+  }
+
+  private assertGalleryVersion(images: string[], version?: string) {
+    if (version !== undefined && version !== this.galleryVersion(images)) {
+      throw new ConflictException('Фотографии изменились. Обновите страницу и повторите сохранение')
+    }
+  }
+
+  private async updateGallery(ad: { id: string; images: string[] }, data: Prisma.AdUpdateInput, removed: string[]) {
+    try {
+      return await this.prisma.$transaction(async tx => {
+        const saved = await tx.ad.update({ where: { id: ad.id, images: { equals: ad.images } }, data })
+        await enqueuePhotoDeletion(tx, removed)
+        return saved
+      })
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new ConflictException('Объявление изменилось. Обновите страницу и повторите сохранение')
+      }
+      throw error
+    }
   }
 
   // Загружает файлы всё-или-ничего: если хотя бы одна загрузка упала, уже
@@ -1453,8 +1481,10 @@ export class AdsService {
   // откажет — фото остаются на месте), потом файлы.
   private async deleteAdWithImages(ad: { id: string; images: string[] }) {
     await this.assertNoPendingPayments(ad.id)
-    await this.prisma.ad.delete({ where: { id: ad.id } })
-    await this.deleteImagesQuietly(ad.images)
+    await this.prisma.$transaction(async tx => {
+      const deleted = await tx.ad.delete({ where: { id: ad.id } })
+      await enqueuePhotoDeletion(tx, deleted.images)
+    })
 
     return { success: true }
   }
@@ -1468,7 +1498,8 @@ export class AdsService {
       throw new NotFoundException('Объявление не найдено')
     }
 
-    const { existingImages, features, phone, price, priceFrom, ...rest } = updateAdDto
+    const { galleryVersion, existingImages, features, phone, price, priceFrom, ...rest } = updateAdDto
+    this.assertGalleryVersion(ad.images, galleryVersion)
     const pricePatch = adPricePatch(ad, { price, priceFrom })
     if ((rest.unit && rest.unit !== ad.unit) || (rest.categoryId && rest.categoryId !== ad.categoryId)) {
       await this.assertUnitAllowedForCategory(
@@ -1524,18 +1555,19 @@ export class AdsService {
         )
       : undefined
 
-    return this.saveWithImages(ad.images, existingImages, files, images =>
-      this.prisma.ad.update({
-        where: { id },
-        data: {
+    return this.saveWithImages(ad.images, existingImages, files, (images, removed) =>
+      this.updateGallery(
+        ad,
+        {
           ...patch,
           ...point,
           status: nextStatus,
           restoreApproved: false,
           rejectionReason: null,
           images
-        }
-      })
+        },
+        removed
+      )
     )
   }
 
@@ -1847,6 +1879,7 @@ export class AdsService {
     await this.validateFileLimits(userId, files)
 
     const existing = id ? await this.getMutableUserAdOrThrow(id, userId) : null
+    if (existing) this.assertGalleryVersion(existing.images, dto.galleryVersion)
     const status = existing ? this.nextDraftStatus(existing.status) : AdStatus.DRAFT
 
     // Правка уже существующего черновика лимит не увеличивает; считаем только
@@ -1887,11 +1920,12 @@ export class AdsService {
     if (existing) {
       const seoPath = this.categoriesService.buildSeoPath(categoryPath, existing.slug)
 
-      return this.saveWithImages(existing.images, dto.existingImages, files, images =>
-        this.prisma.ad.update({
-          where: { id: existing.id },
-          data: { ...fields, images, seoPath, status, rejectionReason: null, archivedAt: null }
-        })
+      return this.saveWithImages(existing.images, dto.existingImages, files, (images, removed) =>
+        this.updateGallery(
+          existing,
+          { ...fields, images, seoPath, status, rejectionReason: null, archivedAt: null },
+          removed
+        )
       )
     }
 
@@ -2108,7 +2142,7 @@ export class AdsService {
       where: { id },
       data: {
         expiresAt,
-        ...(shouldExpireNow && { status: AdStatus.EXPIRED })
+        ...(shouldExpireNow && { status: AdStatus.EXPIRED, expiryEmailDueAt: now, expiryPushDueAt: now })
       }
     })
   }

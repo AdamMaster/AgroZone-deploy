@@ -24,4 +24,5 @@ export interface SendToUserOptions {
   // (RuStore показывает уведомление сам) не получают — иначе они копили бы
   // отдельное уведомление на каждое сообщение.
   followUp?: boolean
+  retryOnFailure?: boolean
 }

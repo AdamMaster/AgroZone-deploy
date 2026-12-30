@@ -18,11 +18,15 @@ import { AuthModule } from '@/auth/auth.module'
 import { NotificationsModule } from '@/notifications/notifications.module'
 import { RedisModule } from '@/redis/redis.module'
 import { GeocodeService } from './geocode.service'
+import { MailModule } from '@/libs/mail/mail.module'
+import { PushModule } from '@/push/push.module'
 
 @Module({
   imports: [
     UserModule,
     FileModule,
+    MailModule,
+    PushModule,
     BullModule.registerQueue({
       name: 'ads'
     }),

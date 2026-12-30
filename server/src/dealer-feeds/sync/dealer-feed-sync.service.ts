@@ -1,3 +1,4 @@
+import { enqueuePhotoDeletion } from '@/ads/workers/purge-ad-with-photos'
 import { Injectable, Logger } from '@nestjs/common'
 import { randomBytes } from 'crypto'
 import { Client } from 'pg'
@@ -216,10 +217,12 @@ export class DealerFeedSyncService {
     const categoryPath = await this.categoriesService.getCategoryPath(offer.categoryId)
     const imageSync = await this.photos.syncImages(offer.pictures, previousSourceMap)
     if (imageSync.failedUrls.length) {
-      await this.photos.deleteOrphaned(imageSync.sourceMap, previousSourceMap ?? {})
       return 'Не удалось загрузить фотографии позиции'
     }
 
+    const oldFeedPhotos = new Set(Object.values(previousSourceMap ?? {}))
+    const manualPhotos = existing?.images.filter(url => !oldFeedPhotos.has(url)) ?? []
+    const images = [...new Set([...imageSync.images, ...manualPhotos])]
     const baseData = {
       title: offer.title,
       description: offer.description,
@@ -234,55 +237,55 @@ export class DealerFeedSyncService {
       locality: geocoded.locality,
       localityFiasId: geocoded.localityFiasId,
       phone: offer.phone,
-      images: imageSync.images,
+      images,
       features: offer.features as Prisma.InputJsonValue,
       feedSourceImages: imageSync.sourceMap as unknown as Prisma.InputJsonValue,
       feedRawData: offer.raw as unknown as Prisma.InputJsonValue
     }
 
-    try {
-      assertLock()
-      if (existing) {
-        // Статус объявления сознательно не трогаем при обновлении — если
-        // админ вручную отклонил/архивировал конкретное объявление из фида
-        // отдельно (обычной модерацией), повторная синхронизация не должна
-        // молча вернуть его в публикацию поверх решения админа.
-        await this.prisma.ad.update({
-          where: { id: existing.id },
-          data: baseData
+    assertLock()
+    if (existing) {
+      // Статус объявления сознательно не трогаем при обновлении — если
+      // админ вручную отклонил/архивировал конкретное объявление из фида
+      // отдельно (обычной модерацией), повторная синхронизация не должна
+      // молча вернуть его в публикацию поверх решения админа.
+      await this.prisma.$transaction(async tx => {
+        await tx.ad.update({
+          where: { id: existing.id, images: { equals: existing.images } },
+          data: { ...baseData, restoreApproved: false }
         })
-      } else {
-        const baseSlug = slugify(offer.title, { lower: true, strict: true, locale: 'ru' }) || 'ad'
-        const slug = `${baseSlug}-${randomBytes(3).toString('hex')}`
-        const seoPath = this.categoriesService.buildSeoPath(categoryPath, slug)
+        await enqueuePhotoDeletion(
+          tx,
+          [...oldFeedPhotos].filter(url => !images.includes(url))
+        )
+      })
+    } else {
+      const baseSlug = slugify(offer.title, { lower: true, strict: true, locale: 'ru' }) || 'ad'
+      const slug = `${baseSlug}-${randomBytes(3).toString('hex')}`
+      const seoPath = this.categoriesService.buildSeoPath(categoryPath, slug)
 
-        const now = new Date()
-        const expiresAt = new Date(now)
-        expiresAt.setDate(expiresAt.getDate() + AD_EXPIRATION_DAYS)
+      const now = new Date()
+      const expiresAt = new Date(now)
+      expiresAt.setDate(expiresAt.getDate() + AD_EXPIRATION_DAYS)
 
-        await this.prisma.ad.create({
-          data: {
-            ...baseData,
-            userId: feed.userId,
-            source: AdSource.FEED,
-            dealerFeedId: feed.id,
-            externalId: offer.externalId,
-            slug,
-            seoPath,
-            // Одобренный фид уже прошёл ручную модерацию как источник (см.
-            // обсуждение) — отдельные позиции публикуются сразу, без очереди
-            // модерации на каждую (иначе смысл автоматизации теряется).
-            status: AdStatus.PUBLISHED,
-            publishedAt: now,
-            expiresAt
-          }
-        })
-      }
-    } catch (error) {
-      await this.photos.deleteOrphaned(imageSync.sourceMap, previousSourceMap ?? {})
-      throw error
+      await this.prisma.ad.create({
+        data: {
+          ...baseData,
+          userId: feed.userId,
+          source: AdSource.FEED,
+          dealerFeedId: feed.id,
+          externalId: offer.externalId,
+          slug,
+          seoPath,
+          // Одобренный фид уже прошёл ручную модерацию как источник (см.
+          // обсуждение) — отдельные позиции публикуются сразу, без очереди
+          // модерации на каждую (иначе смысл автоматизации теряется).
+          status: AdStatus.PUBLISHED,
+          publishedAt: now,
+          expiresAt
+        }
+      })
     }
-    await this.photos.deleteOrphaned(previousSourceMap, imageSync.sourceMap)
     return null
   }
 }

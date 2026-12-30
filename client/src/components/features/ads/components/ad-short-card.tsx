@@ -213,9 +213,9 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
           </Link>
 
           <div className='flex w-full max-w-90 flex-grow flex-col sm:flex'>
-            <div className='mb-0 flex flex-col gap-0 sm:mb-1'>
+            <div className='mb-0 flex flex-col gap-0'>
               <div className='flex items-center gap-2'>
-                <Heading level={4} className='leading-tight font-normal sm:text-lg sm:font-bold'>
+                <Heading level={4} className='leading-tight font-normal sm:text-lg'>
                   <Link href={detailHref} className='hover:text-primary'>
                     {ad.title}
                   </Link>
@@ -253,15 +253,17 @@ export const AdShortCard = ({ ad }: { ad: IAd }) => {
                 </Tooltip>
               )}
             </div>
-            <p className='mb-0 text-base font-bold sm:mb-3 sm:text-lg'>
+            <p className='mb-0 text-base leading-tight font-bold sm:mb-3 sm:text-lg'>
               {formatPriceWithUnit(ad.price, ad.unit, ad.vatIncluded, ad.priceFrom)}
             </p>
-            {ad.address && <p className='text-[13px] text-gray-500'>{ad.address}</p>}
-            {ad.publicationTerm && (
-              <p className={ad.publicationTerm.urgent ? 'text-[13px] text-orange-700' : 'text-[13px] text-gray-500'}>
-                {ad.publicationTerm.text}
-              </p>
-            )}
+            <div className='mt-auto'>
+              {ad.address && <p className='text-[13px] text-gray-500'>{ad.address}</p>}
+              {ad.publicationTerm && (
+                <p className={ad.publicationTerm.urgent ? 'text-[13px] text-orange-700' : 'text-[13px] text-gray-500'}>
+                  {ad.publicationTerm.text}
+                </p>
+              )}
+            </div>
           </div>
 
           {!isSuspended && (
