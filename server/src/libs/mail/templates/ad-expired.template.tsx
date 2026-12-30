@@ -1,37 +1,44 @@
 import { Body, Heading, Html, Link, Tailwind, Text } from '@react-email/components'
 import * as React from 'react'
 
+import { formatDaysCount } from '../../common/utils/format-days-count.util'
+
+function remainingTime(deadline: Date) {
+  const days = (deadline.getTime() - Date.now()) / 86_400_000
+  return days < 1 ? 'Меньше чем через сутки' : `Через ${formatDaysCount(Math.ceil(days))}`
+}
+
+export function expirySubject(deadline: Date | null) {
+  return deadline ? 'Срок публикации скоро закончится' : 'Срок публикации истёк'
+}
+
 export function AdExpiredTemplate({
   domain,
   adId,
   adTitle,
-  warning
+  deadline
 }: {
   domain: string
   adId: string
   adTitle: string
-  warning?: boolean
+  deadline: Date | null
 }) {
   const link = `${domain.replace(/\/$/, '')}/ads/${encodeURIComponent(adId)}/my`
   return (
     <Tailwind>
       <Html lang='ru'>
         <Body className='text-black'>
-          <Heading as='h2'>{warning ? 'Срок размещения скоро закончится' : 'Объявление снято с публикации'}</Heading>
+          <Heading as='h2'>{expirySubject(deadline)}</Heading>
           <Text>
-            {warning
-              ? 'До окончания срока размещения осталось не более трёх дней. После этого объявление исчезнет из поиска.'
-              : 'Срок размещения объявления закончился. Опубликуйте его снова, чтобы оно стало видно пользователям.'}
+            {deadline
+              ? `${remainingTime(deadline)} объявление исчезнет из поиска. После этого вы сможете опубликовать его снова на 30 дней.`
+              : 'Объявление больше не показывается в поиске. Опубликуйте его снова, чтобы покупатели могли найти его ещё 30 дней.'}
           </Text>
           <Text className='font-semibold'>{adTitle}</Text>
           <Link className='inline-block rounded-lg bg-[#5ea500] px-4 py-2 text-white' href={link}>
-            {warning ? 'Посмотреть объявление' : 'Опубликовать снова'}
+            {deadline ? 'Посмотреть объявление' : 'Опубликовать снова'}
           </Link>
-          {!warning && (
-            <Text className='text-gray-500'>
-              Подтвердите публикацию в карточке объявления, чтобы разместить его ещё на 30 дней.
-            </Text>
-          )}
+          {!deadline && <Text className='text-gray-500'>Подтвердите публикацию в карточке объявления.</Text>}
         </Body>
       </Html>
     </Tailwind>

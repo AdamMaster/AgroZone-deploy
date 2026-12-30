@@ -79,7 +79,7 @@ export class AdsExpirationWorker {
         if (!claimed.count) continue
         if (ad.user && !ad.user.deletedAt) {
           if (email && ad.user.email) {
-            await this.mail.sendAdExpiredEmail(ad.user.email, ad.id, ad.title, warning)
+            await this.mail.sendAdExpiredEmail(ad.user.email, ad.id, ad.title, warning ? ad.expiresAt : null)
           } else if (!email) {
             await this.push.sendToUser(
               ad.userId,

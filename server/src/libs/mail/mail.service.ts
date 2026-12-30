@@ -8,7 +8,7 @@ import { TwoFactorAuthTemplate } from './templates/two-factor-auth.tamplate'
 import { EmailChangeTemplate } from './templates/email-change.tamplate'
 import { AdRejectedTemplate } from './templates/ad-rejected.template'
 import { NewMessageTemplate } from './templates/new-message.template'
-import { AdExpiredTemplate } from './templates/ad-expired.template'
+import { AdExpiredTemplate, expirySubject } from './templates/ad-expired.template'
 import { SupportMessageTemplate } from './templates/support-message.template'
 import { PasswordChangedByAdminTemplate } from './templates/password-changed-by-admin.template'
 import { EmailChangedByAdminTemplate } from './templates/email-changed-by-admin.template'
@@ -73,10 +73,10 @@ export class MailService {
     return this.sendMail(email, `Объявление «${adTitle}» отклонено`, html)
   }
 
-  async sendAdExpiredEmail(email: string, adId: string, adTitle: string, warning = false) {
+  async sendAdExpiredEmail(email: string, adId: string, adTitle: string, deadline: Date | null) {
     const domain = this.configService.getOrThrow<string>('ALLOWED_ORIGIN')
-    const html = await render(AdExpiredTemplate({ domain, adId, adTitle, warning }))
-    return this.sendMail(email, warning ? 'Срок размещения скоро закончится' : 'Объявление снято с публикации', html)
+    const html = await render(AdExpiredTemplate({ domain, adId, adTitle, deadline }))
+    return this.sendMail(email, expirySubject(deadline), html)
   }
   async sendNewMessageEmail(
     email: string,

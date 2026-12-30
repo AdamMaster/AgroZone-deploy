@@ -26,7 +26,7 @@ describe('Письмо об окончании размещения', () => {
 
   it('отправляет письмо и снимает задание после успеха', async () => {
     await worker.handleExpiredAds()
-    expect(sendAdExpiredEmail).toHaveBeenCalledWith(ad.user.email, ad.id, ad.title, false)
+    expect(sendAdExpiredEmail).toHaveBeenCalledWith(ad.user.email, ad.id, ad.title, null)
     expect(updateMany).toHaveBeenLastCalledWith({
       where: { id: ad.id, status: 'EXPIRED', expiryEmailDueAt: expect.any(Date) },
       data: { expiryEmailDueAt: null }
@@ -34,7 +34,13 @@ describe('Письмо об окончании размещения', () => {
   })
 
   it('предупреждает по обоим каналам и не повторяет письмо при сбое push', async () => {
-    const warning = { ...ad, userId: 'u', warningEmailDueAt: new Date(), warningPushDueAt: new Date() }
+    const warning = {
+      ...ad,
+      expiresAt: new Date('2027-01-29T14:12:00Z'),
+      userId: 'u',
+      warningEmailDueAt: new Date(),
+      warningPushDueAt: new Date()
+    }
     findMany
       .mockReset()
       .mockResolvedValueOnce([])
@@ -43,7 +49,7 @@ describe('Письмо об окончании размещения', () => {
       .mockResolvedValueOnce([warning])
     sendToUser.mockRejectedValueOnce(new Error('push'))
     await worker.handleExpiredAds()
-    expect(sendAdExpiredEmail).toHaveBeenCalledWith(ad.user.email, ad.id, ad.title, true)
+    expect(sendAdExpiredEmail).toHaveBeenCalledWith(ad.user.email, ad.id, ad.title, warning.expiresAt)
     expect(sendToUser).toHaveBeenCalledWith('u', expect.objectContaining({ link: '/ads/a/my' }), {
       retryOnFailure: true
     })
