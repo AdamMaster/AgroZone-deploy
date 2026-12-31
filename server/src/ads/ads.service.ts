@@ -1,4 +1,10 @@
-import { buildSearchConditions, normalizeSearchWords, useRussianForProduct } from '@/search/ads-search'
+import {
+  includeGreenAssortment,
+  buildSearchConditions,
+  normalizeSearchWords,
+  useRussianForProduct
+} from '@/search/ads-search'
+import { GREEN_TYPES } from '@/categories/green-types'
 import { canSelectCategory } from '@/categories/category-selection'
 import { escapeSearchPattern } from '@/search/search-pattern'
 import { recordMeasurementUnits } from '@/categories/measurement-units'
@@ -311,7 +317,9 @@ export class AdsService {
     const conditions: Prisma.Sql[] = [publicAdSql]
 
     if (query.categoryId) {
-      conditions.push(Prisma.sql`ads.category_id IN (SELECT id FROM category_tree)`)
+      const green = GREEN_TYPES.find(item => item.id === query.categoryId)
+      const tree = Prisma.sql`ads.category_id IN (SELECT id FROM category_tree)`
+      conditions.push(includeGreenAssortment(tree, green))
     }
 
     const { normalizedQuery, words } = query.search

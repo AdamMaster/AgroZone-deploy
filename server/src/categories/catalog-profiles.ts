@@ -1,3 +1,4 @@
+import { GREEN_ASSORTMENT_ID, GREEN_TYPES, GREEN_TYPES_KEY } from './green-types'
 // В профилях указаны стабильные ID листьев и ключи Ad.features.
 // Существующее определение из БД имеет приоритет над новым полем с тем же ключом.
 export interface CatalogProfile {
@@ -1467,17 +1468,13 @@ const profiles: CatalogProfile[] = [
     more: 'minimum_order package_weight'
   },
   {
-    ids: [
-      'cat_1w3gz06', // Базилик
-      'cat_1rkp3fl', // Кинза
-      'cat_1j97q8l', // Лук зелёный (перо)
-      'cat_0lx6sh6', // Микрозелень
-      'cat_1hiolyq', // Петрушка
-      'cat_1z0c8kn', // Рукола
-      'cat_0lifuwk', // Салат листовой
-      'cat_07ue3an', // Укроп
-      'cat_0bf43a5' // Шпинат
-    ],
+    ids: [GREEN_ASSORTMENT_ID],
+    supply: { key: 'batch_weight', units: 'кг шт.' },
+    main: GREEN_TYPES_KEY + ' minimum_order packaging_type',
+    more: 'bunch_weight package_weight'
+  },
+  {
+    ids: [...GREEN_TYPES.map(item => item.id), 'cat_other_greens'],
     supply: { key: 'batch_weight', units: 'кг шт.' },
     main: 'minimum_order packaging_type',
     more: 'bunch_weight package_weight'

@@ -1,3 +1,4 @@
+import { GREEN_ASSORTMENT_ID, GREEN_TYPES, GREEN_TYPES_KEY } from '../../src/categories/green-types'
 import slugifyLib from 'slugify'
 import { PriceUnit } from '../../src/generated/prisma/enums'
 import { isSupportedMixedUnits } from '../../src/categories/measurement-units'
@@ -3969,64 +3970,31 @@ const CATEGORY_TREE = [
         id: 'cat_0fffom1',
         children: [
           {
-            name: 'Базилик',
-            id: 'cat_1w3gz06',
+            name: 'Зелень в ассортименте',
+            id: GREEN_ASSORTMENT_ID,
             children: [],
             priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
+            categoryFeatures: [
+              {
+                name: GREEN_TYPES_KEY,
+                label: 'Виды зелени',
+                type: 'MULTI_SELECT',
+                options: GREEN_TYPES.map(item => item.name)
+              },
+              ...AGRO_GREEN_FEATURES
+            ]
           },
+          ...GREEN_TYPES.map(
+            (item): CategorySeed => ({
+              ...item,
+              children: [],
+              priceUnits: ['KG', 'ITEM'] as PriceUnit[],
+              categoryFeatures: AGRO_GREEN_FEATURES
+            })
+          ),
           {
-            name: 'Кинза',
-            id: 'cat_1rkp3fl',
-            children: [],
-            priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
-          },
-          {
-            name: 'Лук зелёный (перо)',
-            id: 'cat_1j97q8l',
-            children: [],
-            priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
-          },
-          {
-            name: 'Микрозелень',
-            id: 'cat_0lx6sh6',
-            children: [],
-            priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
-          },
-          {
-            name: 'Петрушка',
-            id: 'cat_1hiolyq',
-            children: [],
-            priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
-          },
-          {
-            name: 'Рукола',
-            id: 'cat_1z0c8kn',
-            children: [],
-            priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
-          },
-          {
-            name: 'Салат листовой',
-            id: 'cat_0lifuwk',
-            children: [],
-            priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
-          },
-          {
-            name: 'Укроп',
-            id: 'cat_07ue3an',
-            children: [],
-            priceUnits: ['KG', 'ITEM'],
-            categoryFeatures: AGRO_GREEN_FEATURES
-          },
-          {
-            name: 'Шпинат',
-            id: 'cat_0bf43a5',
+            name: 'Прочая зелень и травы',
+            id: 'cat_other_greens',
             children: [],
             priceUnits: ['KG', 'ITEM'],
             categoryFeatures: AGRO_GREEN_FEATURES

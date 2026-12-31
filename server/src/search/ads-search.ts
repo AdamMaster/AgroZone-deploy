@@ -1,4 +1,5 @@
 import { Prisma } from '@/generated/prisma/client'
+import { GREEN_ASSORTMENT_ID, GREEN_TYPES, GREEN_TYPES_KEY } from '../categories/green-types'
 import { splitSearchWords } from './synonyms'
 import { russianMatch, supportsRussianSearch, textMatch } from './search-pattern'
 
@@ -22,15 +23,22 @@ export function useRussianForProduct(word: string) {
   return !saleModifiers.has(word) && supportsRussianSearch(word)
 }
 
+export function includeGreenAssortment(condition: Prisma.Sql, green?: (typeof GREEN_TYPES)[number]) {
+  if (!green) return condition
+  return Prisma.sql`(${condition} OR (ads.category_id = ${GREEN_ASSORTMENT_ID} AND ads.features->${GREEN_TYPES_KEY}::text ? ${green.name}::text))`
+}
+
 export function buildSearchConditions(words: string[], useRussian: boolean, titleOnly = false) {
   const products = words.filter(word => !saleModifiers.has(word) && word !== 'в' && word !== 'с')
   const hasModifier = words.some(word => saleModifiers.has(word)) && products.length > 0
   const anchors: Prisma.Sql[] = []
   const conditions = words.map(word => {
     const indexed = useRussian && useRussianForProduct(word)
-    const title = indexed
+    const titleMatch = indexed
       ? russianMatch(Prisma.sql`ads.title`, word)
       : textMatch(Prisma.sql`ads.title`, word, true, words.length === 1)
+    const green = GREEN_TYPES.find(item => item.name.toLowerCase().split(' ')[0] === word.replace(/у$/, 'а'))
+    const title = includeGreenAssortment(titleMatch, green)
     if (titleOnly) return title
     const description = indexed
       ? russianMatch(Prisma.sql`ads.description`, word)
