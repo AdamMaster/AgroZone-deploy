@@ -156,7 +156,7 @@ export const ContentAds = () => {
           </TabsContent>
         ))}
       </Tabs>
-      {hasNextPage && (
+      {hasNextPage && ads.length < selectedTab.count && (
         <div className='mt-8 flex justify-center'>
           <Button variant='outline' onClick={() => fetchNextPage()} disabled={isFetchingNextPage}>
             {isFetchingNextPage ? 'Загрузка...' : 'Показать ещё'}
