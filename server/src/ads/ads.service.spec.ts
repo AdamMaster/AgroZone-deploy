@@ -372,6 +372,21 @@ describe('AdsService', () => {
     })
 
     describe('update', () => {
+      it('проверяет итоговое число снимков и защищает последний снимок', async () => {
+        prisma.ad.findFirst.mockResolvedValue({ ...existingAd, status: 'PUBLISHED' })
+        await expect(service.update('ad-1', {}, 'user-1', Array(5).fill(file))).rejects.toThrow(BadRequestException)
+        await expect(service.update('ad-1', { existingImages: [] }, 'user-1')).rejects.toThrow('Добавьте хотя бы одно фото')
+        expect(fileService.uploadAdPhoto).not.toHaveBeenCalled()
+      })
+
+      it('после правки завершённого объявления требует модерацию при повторной публикации', async () => {
+        const ad = { ...existingAd, status: 'EXPIRED', title: 'Морковь' }
+        prisma.ad.findFirst.mockResolvedValue(ad)
+        const saved = await service.update('ad-1', { title: 'Морковь крупная' }, 'user-1')
+        prisma.ad.findFirst.mockResolvedValue({ ...ad, ...saved })
+        const result = await service.republish('ad-1', 'user-1')
+        expect(result.status).toBe('PENDING')
+      })
       it('оставляет прежний отвязанный номер при правке текста, но не разрешает заменить его чужим', async () => {
         prisma.ad.findFirst.mockResolvedValue({ ...existingAd, phone: '79000000000' })
         await service.update('ad-1', { title: 'Новое название', phone: '+7 (900) 000-00-00' }, 'user-1')
@@ -810,7 +825,7 @@ describe('AdsService', () => {
           await service.saveDraft('user-1', minimal, [], 'ad-1')
 
           expect(prisma.ad.update).toHaveBeenLastCalledWith({
-            where: { id: 'ad-1', images: { equals: existingAd.images } },
+            where: { id: 'ad-1', status: 'DRAFT', updatedAt: undefined, images: { equals: existingAd.images } },
             data: expect.objectContaining({ price: null, region: null, description: '', address: '' })
           })
         })

@@ -1254,6 +1254,7 @@ export class AdsService {
     return {
       ...rest,
       galleryVersion: this.galleryVersion(ad.images),
+      isExpired: !!ad.expiresAt && ad.expiresAt <= new Date(),
       user: user ? await this.toPublicSeller(user) : null
     }
   }
@@ -1352,9 +1353,15 @@ export class AdsService {
     return isPremiumActive(user?.premiumUntil) ? AD_LIMITS.PREMIUM : AD_LIMITS.REGULAR
   }
 
-  private async validateFileLimits(userId: string, files: Express.Multer.File[]) {
+  private async validateFileLimits(
+    userId: string,
+    files: Express.Multer.File[],
+    current: string[] = [],
+    keep?: string[]
+  ) {
     const maxFiles = await this.photoLimit(userId)
-    if ((files?.length ?? 0) > maxFiles) {
+    const total = this.keptImages(current, keep).length + (files?.length ?? 0)
+    if (total > Math.max(maxFiles, current.length)) {
       throw new BadRequestException(`Вы можете загрузить не более ${maxFiles} фото`)
     }
   }
@@ -1413,10 +1420,17 @@ export class AdsService {
     }
   }
 
-  private async updateGallery(ad: { id: string; images: string[] }, data: Prisma.AdUpdateInput, removed: string[]) {
+  private async updateGallery(
+    ad: { id: string; images: string[]; status: AdStatus; updatedAt: Date },
+    data: Prisma.AdUpdateInput,
+    removed: string[]
+  ) {
     try {
       return await this.prisma.$transaction(async tx => {
-        const saved = await tx.ad.update({ where: { id: ad.id, images: { equals: ad.images } }, data })
+        const saved = await tx.ad.update({
+          where: { id: ad.id, status: ad.status, updatedAt: ad.updatedAt, images: { equals: ad.images } },
+          data
+        })
         await enqueuePhotoDeletion(tx, removed)
         return saved
       })
@@ -1498,8 +1512,6 @@ export class AdsService {
   }
 
   async update(id: string, updateAdDto: UpdateAdDto, userId: string, files?: Express.Multer.File[]) {
-    await this.validateFileLimits(userId, files ?? [])
-
     const ad = await this.getMutableUserAdOrThrow(id, userId)
 
     if (!ad) {
@@ -1508,6 +1520,15 @@ export class AdsService {
 
     const { galleryVersion, existingImages, features, phone, price, priceFrom, ...rest } = updateAdDto
     this.assertGalleryVersion(ad.images, galleryVersion)
+    await this.validateFileLimits(userId, files ?? [], ad.images, existingImages)
+    if (
+      ad.status !== AdStatus.DRAFT &&
+      ad.images.length &&
+      !files?.length &&
+      !this.keptImages(ad.images, existingImages).length
+    ) {
+      throw new BadRequestException(AD_PHOTO_REQUIRED)
+    }
     const pricePatch = adPricePatch(ad, { price, priceFrom })
     if ((rest.unit && rest.unit !== ad.unit) || (rest.categoryId && rest.categoryId !== ad.categoryId)) {
       await this.assertUnitAllowedForCategory(
@@ -1532,7 +1553,7 @@ export class AdsService {
       features: features ? (normalizedFeatures as Prisma.InputJsonValue) : undefined
     }
     if (
-      (ad.status === AdStatus.PUBLISHED || ad.status === AdStatus.ARCHIVED) &&
+      (ad.status === AdStatus.PUBLISHED || ad.status === AdStatus.ARCHIVED || ad.status === AdStatus.EXPIRED) &&
       !files?.length &&
       isDeepStrictEqual(this.keptImages(ad.images, existingImages), ad.images) &&
       Object.entries(patch).every(([key, value]) => {
@@ -1571,6 +1592,7 @@ export class AdsService {
           ...point,
           status: nextStatus,
           restoreApproved: false,
+          needsReviewOnRepublish: ad.status === AdStatus.EXPIRED,
           rejectionReason: null,
           images
         },
@@ -1658,12 +1680,13 @@ export class AdsService {
 
     const now = new Date()
 
-    const nextStatus = hasChanges ? AdStatus.PENDING : AdStatus.PUBLISHED
+    const nextStatus = hasChanges || ad.needsReviewOnRepublish ? AdStatus.PENDING : AdStatus.PUBLISHED
 
     return this.prisma.ad.update({
-      where: { id },
+      where: { id, status: AdStatus.EXPIRED, updatedAt: ad.updatedAt },
       data: {
         status: nextStatus,
+        needsReviewOnRepublish: false,
         publishedAt: now,
         expiresAt: this.getExpirationDateFrom(now, 30),
         rejectionReason: null,
@@ -1884,9 +1907,8 @@ export class AdsService {
       const created = await this.findCreatedAd(userId, creationId)
       if (created) return created
     }
-    await this.validateFileLimits(userId, files)
-
     const existing = id ? await this.getMutableUserAdOrThrow(id, userId) : null
+    await this.validateFileLimits(userId, files, existing?.images, dto.existingImages)
     if (existing) this.assertGalleryVersion(existing.images, dto.galleryVersion)
     const status = existing ? this.nextDraftStatus(existing.status) : AdStatus.DRAFT
 

@@ -106,7 +106,7 @@ export const AdForm = ({
   const { defaultPhone } = useAdPhones()
 
   const form = useForm<TypeCreateAdSchema>({
-    resolver: zodResolver(!isEdit || isDraft ? PublishAdSchema : CreateAdSchema),
+    resolver: zodResolver(!isEdit || isDraft || initialData?.images?.length ? PublishAdSchema : CreateAdSchema),
     defaultValues: {
       title: '',
       images: [],

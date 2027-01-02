@@ -39,6 +39,6 @@ export const adDetailApi = {
   archive: (id: string) => apiClient.patch<unknown>(`${path(id)}/archive`, undefined, { expectBody: false }),
   activate: (id: string) => apiClient.patch<{ status: string }>(`${path(id)}/activate`),
   draft: (id: string) => apiClient.patch<unknown>(`${path(id)}/draft`, undefined, { expectBody: false }),
-  republish: (id: string) => apiClient.patch<unknown>(`${path(id)}/republish`, undefined, { expectBody: false }),
+  republish: (id: string) => apiClient.patch<{ status: string }>(`${path(id)}/republish`),
   remove: (id: string) => apiClient.delete<unknown>(path(id), { expectBody: false })
 }

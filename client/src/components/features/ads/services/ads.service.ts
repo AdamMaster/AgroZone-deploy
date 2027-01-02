@@ -42,7 +42,7 @@ class AdsService {
   }
 
   async republish(id: string, data?: IUpdateAdDto) {
-    const response = await api.patch(`${this.URL}/${id}/republish`, data || {})
+    const response = await api.patch<IAd>(`${this.URL}/${id}/republish`, data || {})
     return response
   }
 
@@ -92,9 +92,9 @@ class AdsService {
     return response
   }
 
-  async findMyAds(page = 1, limit = 20): Promise<IAd[]> {
+  async findMyAds(page = 1, limit = 20, status?: string): Promise<IAd[]> {
     const response = await api.get<IAd[]>(`${this.URL}/my`, {
-      params: { page, limit }
+      params: { page, limit, status }
     })
 
     return response

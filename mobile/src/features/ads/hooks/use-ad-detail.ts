@@ -98,6 +98,11 @@ export function useAdOwnerActions(id: string) {
   const changeStatus = useMutation({
     mutationFn: (action: StatusAction) => adDetailApi[action](id),
     onSuccess: (data, action) => {
+      if (action === 'republish' && data && typeof data === 'object' && 'status' in data && data.status === 'PENDING') {
+        toast.success(STATUS_ACTION_TOASTS.activate.title)
+        void refreshAds()
+        return
+      }
       if (action === 'activate' && data && typeof data === 'object' && 'status' in data && data.status === 'PUBLISHED') {
         toast.success('Объявление опубликовано')
         void refreshAds()

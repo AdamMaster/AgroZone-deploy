@@ -114,7 +114,7 @@ export function AdForm(props: AdFormProps) {
   const [isPhotosProcessing, setIsPhotosProcessing] = useState(false)
 
   const form = useForm<AdFormFields, unknown, AdFormValues>({
-    resolver: zodResolver(!isEdit || isDraft ? publishAdSchema : adFormSchema),
+    resolver: zodResolver(!isEdit || isDraft || ad?.images.length ? publishAdSchema : adFormSchema),
     defaultValues: ad ? valuesFromAd(ad) : EMPTY_VALUES
   })
 

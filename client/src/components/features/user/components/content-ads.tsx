@@ -63,11 +63,29 @@ const useFabVisibleOnScroll = () => {
 }
 
 export const ContentAds = () => {
-  const { ads, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useMyAds()
+
   const { counts, isLoading: isLoadingCounts } = useMyAdsStatusCounts()
   const [activeTab, setActiveTab] = useState('published')
   const isFabVisible = useFabVisibleOnScroll()
 
+  const tabs = [
+    {
+      value: 'published',
+      label: 'Опубликованные',
+      status: 'PUBLISHED,PENDING',
+      count: (counts.PUBLISHED ?? 0) + (counts.PENDING ?? 0)
+    },
+    { value: 'archived', label: 'Архив', status: 'ARCHIVED', count: counts.ARCHIVED ?? 0 },
+    { value: 'draft', label: 'Черновики', status: 'DRAFT', count: counts.DRAFT ?? 0 },
+    { value: 'rejected', label: 'Отклонённые', status: 'REJECTED', count: counts.REJECTED ?? 0 },
+    { value: 'expires', label: 'Завершенные', status: 'EXPIRED', count: counts.EXPIRED ?? 0 },
+    { value: 'suspended', label: 'Приостановленные', status: 'SUSPENDED', count: counts.SUSPENDED ?? 0 }
+  ].filter(tab => tab.count > 0)
+
+  const selectedTab = tabs.find(tab => tab.value === activeTab) ?? tabs[0]
+  if (selectedTab && selectedTab.value !== activeTab) setActiveTab(selectedTab.value)
+
+  const { ads, isLoading, isFetchingNextPage, hasNextPage, fetchNextPage } = useMyAds(selectedTab?.status)
   if (isLoading || isLoadingCounts)
     return (
       <div className='max-w-[800px]'>
@@ -87,31 +105,7 @@ export const ContentAds = () => {
       </div>
     )
 
-  const publishedAds = ads.filter(ad => ad.status === 'PUBLISHED' || ad.status === 'PENDING')
-  const archivedAds = ads.filter(ad => ad.status === 'ARCHIVED')
-  const draftAds = ads.filter(ad => ad.status === 'DRAFT')
-  const rejectedAds = ads.filter(ad => ad.status === 'REJECTED')
-  const expiresAt = ads.filter(ad => ad.status === 'EXPIRED')
-  const suspendedAds = ads.filter(ad => ad.status === 'SUSPENDED')
-
-  const tabs = [
-    {
-      value: 'published',
-      label: 'Опубликованные',
-      ads: publishedAds,
-      count: (counts.PUBLISHED ?? 0) + (counts.PENDING ?? 0)
-    },
-    { value: 'archived', label: 'Архив', ads: archivedAds, count: counts.ARCHIVED ?? 0 },
-    { value: 'draft', label: 'Черновики', ads: draftAds, count: counts.DRAFT ?? 0 },
-    { value: 'rejected', label: 'Отклонённые', ads: rejectedAds, count: counts.REJECTED ?? 0 },
-    { value: 'expires', label: 'Завершенные', ads: expiresAt, count: counts.EXPIRED ?? 0 },
-    { value: 'suspended', label: 'Приостановленные', ads: suspendedAds, count: counts.SUSPENDED ?? 0 }
-  ].filter(tab => tab.count > 0)
-
-  const selectedTab = tabs.find(tab => tab.value === activeTab) ?? tabs[0]
-  if (selectedTab && selectedTab.value !== activeTab) setActiveTab(selectedTab.value)
-
-  if (!ads?.length) {
+  if (!selectedTab) {
     return (
       <div className='flex flex-col items-center justify-center text-center'>
         <Heading className='sm:mpt-0 mb-2 pt-12 font-semibold' level={3}>
@@ -156,7 +150,7 @@ export const ContentAds = () => {
 
         {tabs.map(tab => (
           <TabsContent className='grid grid-cols-1 gap-6' key={tab.value} value={tab.value}>
-            {tab.ads.map(ad => (
+            {tab.value === selectedTab.value && ads.map(ad => (
               <AdShortCard key={ad.id} ad={ad} />
             ))}
           </TabsContent>

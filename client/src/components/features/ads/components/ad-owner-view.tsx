@@ -21,7 +21,7 @@ interface AdOwnerViewProps {
 // что и публичная страница, поэтому выглядит так же, плюс плашка статуса и
 // действия владельца (см. AdDetail).
 export const AdOwnerView = ({ id, categories }: AdOwnerViewProps) => {
-  const { ad, isLoading } = useMyAd(id)
+  const { ad, isLoading } = useMyAd(id, true)
   const { features } = useCategoryFeatures(ad?.categoryId)
 
   if (isLoading) return <Loading />
@@ -30,7 +30,7 @@ export const AdOwnerView = ({ id, categories }: AdOwnerViewProps) => {
 
   // Опубликованное объявление живёт на публичной странице (там же и
   // каноническая ссылка) — например, после «Опубликовать снова».
-  if (ad.status === 'PUBLISHED') return redirect(`/ads/${ad.id}`)
+  if (ad.status === 'PUBLISHED' && !ad.isExpired) return redirect(`/ads/${ad.id}`)
 
   return <AdDetail ad={ad} categoryFeatures={features} categoryPath={buildCategoryPath(categories, ad.categoryId)} />
 }

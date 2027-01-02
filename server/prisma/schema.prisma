@@ -937,6 +937,7 @@ model Ad {
   // и AdsArchivePurgeWorker).
   archivedAt DateTime? @map("archived_at")
   restoreApproved Boolean @default(false) @map("restore_approved")
+  needsReviewOnRepublish Boolean @default(false) @map("needs_review_on_republish")
 
   // Время последнего платного "поднятия" объявления (см. AdBumpsService) —
   // null, если ни разу не поднимали. Используется вместо createdAt в

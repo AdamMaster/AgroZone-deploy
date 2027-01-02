@@ -3,14 +3,15 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 
 import { adsService } from '../services/ads.service'
-import { IAd } from '../types/ad.types'
+
 
 const LIMIT = 20
 
-export function useMyAds() {
+export function useMyAds(status?: string) {
   const query = useInfiniteQuery({
-    queryKey: ['my-ads'],
-    queryFn: ({ pageParam }) => adsService.findMyAds(pageParam, LIMIT),
+    queryKey: ['my-ads', 'list', status],
+    enabled: !!status,
+    queryFn: ({ pageParam }) => adsService.findMyAds(pageParam, LIMIT, status),
     initialPageParam: 1,
     getNextPageParam: (lastPage, allPages) => (lastPage.length === LIMIT ? allPages.length + 1 : undefined)
   })

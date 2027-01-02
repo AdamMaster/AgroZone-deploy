@@ -15,8 +15,8 @@ export function useRepublishAd() {
     mutationKey: ['republish ad'],
     mutationFn: ({ id, data }: { id: string; data?: IUpdateAdDto }) => adsService.republish(id, data), // Теперь вызываем republish
 
-    onSuccess(_data, { id }) {
-      toast.success('Объявление опубликовано')
+    onSuccess(ad, { id }) {
+      toast.success(ad.status === 'PENDING' ? 'Объявление отправлено на модерацию' : 'Объявление опубликовано')
       queryClient.invalidateQueries({ queryKey: ['my-ads'] })
       queryClient.invalidateQueries({ queryKey: ['ad', id] })
     },
